@@ -24,10 +24,14 @@ import com.google.gson.Gson;
 import cpw.mods.fml.common.DummyModContainer;
 import cpw.mods.fml.common.ModContainer;
 import cpw.mods.fml.common.ModMetadata;
+import me.lucko.spark.common.sampler.source.ClassSourceLookup.MethodCall;
+import me.lucko.spark.common.sampler.source.ClassSourceLookup.MethodCallByLine;
+import me.lucko.spark.common.util.classfinder.FallbackClassFinder;
 import me.lucko.spark.test.TestClass;
 import me.lucko.spark.test.TestClass2;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -43,7 +47,9 @@ import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class Forge1710ClassSourceLookupTest {
 
@@ -52,14 +58,14 @@ public class Forge1710ClassSourceLookupTest {
 
     @Test
     public void identifiesModByJar() throws Exception {
-        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(Collections.singletonList(mod("gson", GSON_JAR, null)), null);
+        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(null, Collections.singletonList(mod("gson", GSON_JAR, null)), null);
         assertEquals("gson", lookup.identify(Gson.class));
         assertNull(lookup.identify(TestClass.class));
     }
 
     @Test
     public void picksModByPackageWhenSourceIsShared() throws Exception {
-        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(Arrays.asList(
+        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(null, Arrays.asList(
                 mod("testmod", TEST_CLASSES, new TestClass()),
                 mod("forgetest", TEST_CLASSES, this)
         ), null);
@@ -69,7 +75,7 @@ public class Forge1710ClassSourceLookupTest {
 
     @Test
     public void ignoresBuiltInMods() throws Exception {
-        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(Collections.singletonList(mod("Forge", GSON_JAR, null)), null);
+        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(null, Collections.singletonList(mod("Forge", GSON_JAR, null)), null);
         assertNull(lookup.identify(Gson.class));
     }
 
@@ -79,7 +85,7 @@ public class Forge1710ClassSourceLookupTest {
         Path jar = Files.createDirectories(dir.resolve("mods")).resolve("SomeCoremod-1.2.3.jar");
         Files.copy(GSON_JAR.toPath(), jar);
 
-        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(Collections.emptyList(), config.toFile());
+        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(null, Collections.emptyList(), config.toFile());
         try (URLClassLoader loader = new URLClassLoader(new URL[]{jar.toUri().toURL()}, null)) {
             assertEquals("SomeCoremod", lookup.identify(loader.loadClass(Gson.class.getName())));
         }
@@ -89,8 +95,54 @@ public class Forge1710ClassSourceLookupTest {
     public void walksUpFromClassFileCodeSource() throws Exception {
         // LaunchWrapper reports the .class file itself as the CodeSource for classes loaded from a folder (dev env)
         Class<?> clazz = new ClassFileCodeSourceLoader().define(TestClass.class);
-        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(Collections.singletonList(mod("testmod", TEST_CLASSES, null)), null);
+        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(null, Collections.singletonList(mod("testmod", TEST_CLASSES, null)), null);
         assertEquals("testmod", lookup.identify(clazz));
+    }
+
+    @Test
+    public void attributesMixinMergedMethodsToTheMixinsMod() throws Exception {
+        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(FallbackClassFinder.INSTANCE, Arrays.asList(
+                mod("testmod", TEST_CLASSES, new TestClass()),
+                mod("forgetest", TEST_CLASSES, this)
+        ), null);
+        String target = MixinTarget.class.getName();
+
+        assertTrue(lookup.supportsIdentifyingMethodCalls());
+        assertEquals("forgetest", lookup.identify(MixinTarget.class));
+
+        // async profiler: name + descriptor
+        assertEquals("testmod", lookup.identify(new MethodCall(target, "handler$zza000$onTick", "(I)V")));
+        assertNull(lookup.identify(new MethodCall(target, "handler$zza000$onTick", "()V")));
+        assertNull(lookup.identify(new MethodCall(target, "tick", "(I)V")));
+        assertEquals("testmod", lookup.identify(new MethodCall(target, "overloaded", "(J)V")));
+
+        // Java sampler: name + line
+        assertEquals("testmod", lookup.identify(new MethodCallByLine(target, "handler$zza000$onTick", 42)));
+        assertNull(lookup.identify(new MethodCallByLine(target, "tick", 10)));
+        // a name shared with a plain overload is ambiguous without the descriptor
+        assertNull(lookup.identify(new MethodCallByLine(target, "overloaded", 10)));
+    }
+
+    @Test
+    public void methodCallsNeedAClassFinder() {
+        assertFalse(new Forge1710ClassSourceLookup(null, Collections.emptyList(), null).supportsIdentifyingMethodCalls());
+    }
+
+    @SuppressWarnings("unused")
+    static class MixinTarget {
+        void tick(int x) {
+        }
+
+        @MixinMerged(mixin = "me.lucko.spark.test.mixin.SomeMixin", priority = 1000)
+        private void handler$zza000$onTick(int x) {
+        }
+
+        void overloaded(int x) {
+        }
+
+        @MixinMerged(mixin = "me.lucko.spark.test.mixin.SomeMixin", priority = 1000)
+        void overloaded(long x) {
+        }
     }
 
     private static ModContainer mod(String id, File source, Object instance) {

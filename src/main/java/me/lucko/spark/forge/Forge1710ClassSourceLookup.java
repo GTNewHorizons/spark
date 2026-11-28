@@ -25,10 +25,14 @@ import cpw.mods.fml.common.InjectedModContainer;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
+import me.lucko.spark.common.util.classfinder.ClassFinder;
+import org.objectweb.asm.Type;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -37,8 +41,10 @@ import java.security.CodeSource;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -46,6 +52,9 @@ import java.util.regex.Pattern;
 /**
  * Identifies the mod a class comes from by the jar (or classes folder in dev) it was loaded from.
  * Works with both LaunchWrapper and RetroFuturaBootstrap (lwjgl3ify), which both set a CodeSource.
+ *
+ * <p>Methods merged into a class by a mixin are attributed to the mixin's mod instead, using the
+ * {@code @MixinMerged} annotation Mixin leaves on them (read reflectively: spark doesn't depend on Mixin).</p>
  */
 public class Forge1710ClassSourceLookup implements ClassSourceLookup {
 
@@ -54,16 +63,21 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
     // Vanilla and Forge classes stay unattributed even when a mod jar ships patched copies of them.
     private static final String[] BUILTIN_PACKAGES = {"net.minecraft.", "net.minecraftforge.", "cpw.mods.fml."};
     private static final Pattern JAR_VERSION = Pattern.compile("[-_ +]+v?\\d.*$");
+    private static final String MIXIN_MERGED = "org.spongepowered.asm.mixin.transformer.meta.MixinMerged";
 
+    private final ClassFinder classFinder;
     private final Map<File, List<ModEntry>> modsBySource = new HashMap<>();
     private final String modsDir;
     private final Map<String, File> canonical = new ConcurrentHashMap<>();
+    private final Map<String, MergedMethods> mergedMethods = new HashMap<>();
+    private final Map<String, Optional<String>> mixinSources = new HashMap<>();
 
-    public Forge1710ClassSourceLookup() {
-        this(Loader.instance().getActiveModList(), Loader.instance().getConfigDir());
+    public Forge1710ClassSourceLookup(ClassFinder classFinder) {
+        this(classFinder, Loader.instance().getActiveModList(), Loader.instance().getConfigDir());
     }
 
-    Forge1710ClassSourceLookup(List<ModContainer> mods, File configDir) {
+    Forge1710ClassSourceLookup(ClassFinder classFinder, List<ModContainer> mods, File configDir) {
+        this.classFinder = classFinder;
         for (ModContainer container : mods) {
             if (container.getSource() == null || BUILT_IN_MODS.contains(container.getModId())) {
                 continue;
@@ -82,13 +96,59 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
                 return null;
             }
         }
-        File source = sourceOf(clazz);
+        ProtectionDomain domain = clazz.getProtectionDomain();
+        CodeSource codeSource = domain == null ? null : domain.getCodeSource();
+        return identifySource(codeSource == null ? null : codeSource.getLocation(), name);
+    }
+
+    @Override
+    public boolean supportsIdentifyingMethodCalls() {
+        return this.classFinder != null;
+    }
+
+    @Override
+    public String identify(MethodCall methodCall) throws Exception {
+        return identifyMerged(methodCall.getClassName(), methodCall.getMethodName(), methodCall.getMethodDescriptor());
+    }
+
+    @Override
+    public String identify(MethodCallByLine methodCall) throws Exception {
+        // the Java sampler only knows the line; mixin handler names are unique enough to go by name
+        return identifyMerged(methodCall.getClassName(), methodCall.getMethodName(), null);
+    }
+
+    private String identifyMerged(String className, String methodName, String descriptor) throws Exception {
+        if (className.equals("native") || methodName.equals("<init>") || methodName.equals("<clinit>")) {
+            return null;
+        }
+        MergedMethods merged = this.mergedMethods.get(className);
+        if (merged == null) {
+            Class<?> clazz = this.classFinder.findClass(className);
+            merged = clazz == null ? MergedMethods.NONE : MergedMethods.of(clazz);
+            this.mergedMethods.put(className, merged);
+        }
+        String mixin = descriptor != null ? merged.byDescriptor.get(methodName + descriptor) : merged.byName.get(methodName);
+        if (mixin == null) {
+            return null;
+        }
+        Optional<String> source = this.mixinSources.get(mixin);
+        if (source == null) {
+            // mixin classes can't be loaded, but their .class resource tells which jar they're in
+            URL url = merged.loader == null ? null : merged.loader.getResource(mixin.replace('.', '/') + ".class");
+            source = Optional.ofNullable(identifySource(url, mixin));
+            this.mixinSources.put(mixin, source);
+        }
+        return source.orElse(null);
+    }
+
+    private String identifySource(URL location, String className) throws MalformedURLException {
+        File source = sourceOf(location, className);
         if (source == null) {
             return null;
         }
         List<ModEntry> mods = this.modsBySource.get(source);
         if (mods != null) {
-            return pick(mods, name);
+            return pick(mods, className);
         }
         // Coremods and libraries without a mod container, if they sit in the mods folder.
         if (this.modsDir != null && source.isFile() && source.getPath().startsWith(this.modsDir)) {
@@ -124,10 +184,8 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
         return best.id;
     }
 
-    private File sourceOf(Class<?> clazz) throws MalformedURLException {
-        ProtectionDomain domain = clazz.getProtectionDomain();
-        CodeSource codeSource = domain == null ? null : domain.getCodeSource();
-        URL url = codeSource == null ? null : codeSource.getLocation();
+    /** The jar or classes folder behind a CodeSource location or a class resource URL. */
+    private File sourceOf(URL url, String className) throws MalformedURLException {
         if (url == null) {
             return null;
         }
@@ -142,7 +200,7 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
         File file = toFile(url);
         // LaunchWrapper gives the .class file itself for classes loaded from a folder: walk up to the folder root.
         if (file.getName().endsWith(".class")) {
-            int depth = clazz.getName().split("\\.").length;
+            int depth = className.split("\\.").length;
             for (int i = 0; i < depth && file != null; i++) {
                 file = file.getParentFile();
             }
@@ -197,6 +255,50 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
             }
             String pkg = packageOf(anchor.getName());
             this.packageSegments = pkg.isEmpty() ? new String[0] : pkg.split("\\.");
+        }
+    }
+
+    /** The mixin-merged methods of one class, by name + descriptor and by name alone when that's unambiguous. */
+    private static final class MergedMethods {
+        static final MergedMethods NONE = new MergedMethods(null);
+
+        final ClassLoader loader;
+        final Map<String, String> byDescriptor = new HashMap<>();
+        final Map<String, String> byName = new HashMap<>();
+
+        private MergedMethods(ClassLoader loader) {
+            this.loader = loader;
+        }
+
+        static MergedMethods of(Class<?> clazz) throws ReflectiveOperationException {
+            MergedMethods result = new MergedMethods(clazz.getClassLoader());
+            Map<String, Set<String>> mixinsByName = new HashMap<>();
+            Set<String> plainNames = new HashSet<>();
+            for (Method method : clazz.getDeclaredMethods()) {
+                String mixin = mixinOf(method);
+                if (mixin == null) {
+                    plainNames.add(method.getName());
+                    continue;
+                }
+                result.byDescriptor.put(method.getName() + Type.getMethodDescriptor(method), mixin);
+                mixinsByName.computeIfAbsent(method.getName(), k -> new HashSet<>()).add(mixin);
+            }
+            mixinsByName.forEach((name, mixins) -> {
+                if (mixins.size() == 1 && !plainNames.contains(name)) {
+                    result.byName.put(name, mixins.iterator().next());
+                }
+            });
+            return result;
+        }
+
+        private static String mixinOf(Method method) throws ReflectiveOperationException {
+            for (Annotation annotation : method.getDeclaredAnnotations()) {
+                Class<? extends Annotation> type = annotation.annotationType();
+                if (type.getName().equals(MIXIN_MERGED)) {
+                    return (String) type.getMethod("mixin").invoke(annotation);
+                }
+            }
+            return null;
         }
     }
 }

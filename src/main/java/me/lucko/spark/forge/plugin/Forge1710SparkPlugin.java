@@ -98,7 +98,7 @@ public abstract class Forge1710SparkPlugin implements SparkPlugin {
 
     @Override
     public ClassSourceLookup createClassSourceLookup() {
-        return new Forge1710ClassSourceLookup();
+        return new Forge1710ClassSourceLookup(createClassFinder());
     }
 
     @Override
