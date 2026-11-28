@@ -20,9 +20,13 @@
 
 package me.lucko.spark.forge.plugin;
 
+import com.google.common.collect.ImmutableSet;
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.ModContainer;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.SparkPlugin;
+import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.common.util.SparkThreadFactory;
 import me.lucko.spark.forge.Forge1710CommandSender;
 import me.lucko.spark.forge.Forge1710SparkMod;
@@ -33,13 +37,18 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.logging.Level;
 
 public abstract class Forge1710SparkPlugin implements SparkPlugin {
+
+    /** Hidden by default in the viewer's mod list. */
+    private static final Set<String> BUILT_IN_MODS = ImmutableSet.of("mcp", "FML", "Forge", "minecraft");
 
     private final Forge1710SparkMod mod;
     private final Logger logger;
@@ -77,6 +86,18 @@ public abstract class Forge1710SparkPlugin implements SparkPlugin {
     @Override
     public void executeAsync(Runnable task) {
         this.scheduler.execute(task);
+    }
+
+    @Override
+    public Collection<SourceMetadata> getKnownSources() {
+        return SourceMetadata.gather(
+                Loader.instance().getActiveModList(),
+                ModContainer::getModId,
+                ModContainer::getVersion,
+                mod -> mod.getMetadata() == null ? null : mod.getMetadata().getAuthorList(),
+                mod -> mod.getMetadata() == null ? null : mod.getMetadata().description,
+                mod -> BUILT_IN_MODS.contains(mod.getModId())
+        );
     }
 
     @Override

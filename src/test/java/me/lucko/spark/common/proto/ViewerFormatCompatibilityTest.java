@@ -82,11 +82,7 @@ public class ViewerFormatCompatibilityTest {
             "ServerUpdateStatistics.metrics",
             "PlatformStatistics.Memory.allocBpsLast1m",
             "PlatformStatistics.Memory.allocBpsLast5m",
-            "PlatformStatistics.Memory.allocBpsLast15m",
-            "PlatformStatistics.Tps.gameTargetTps",
-            "PlatformStatistics.Mspt.gameMaxIdealMspt",
-            "PluginOrModMetadata.builtIn",
-            "WorldStatistics.DataPack.builtIn"
+            "PlatformStatistics.Memory.allocBpsLast15m"
     ));
 
     private static ProtoSchema viewer;
