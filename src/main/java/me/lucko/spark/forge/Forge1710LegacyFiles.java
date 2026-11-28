@@ -116,6 +116,12 @@ public final class Forge1710LegacyFiles {
         }
         try {
             Files.createDirectories(sparkDir);
+            if (Files.isSymbolicLink(file)) {
+                // moving would move the link itself, breaking a relative one: copy what it points to instead
+                copy(file, target);
+                changes.add("copied " + file + " (a link) to " + target + "; edit that copy from now on");
+                return;
+            }
             try {
                 Files.move(file, target);
                 changes.add("moved " + file + " to " + target);

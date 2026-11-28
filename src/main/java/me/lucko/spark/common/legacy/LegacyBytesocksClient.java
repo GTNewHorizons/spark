@@ -28,6 +28,7 @@ import java.net.URI;
 import java.net.URL;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Implementation of BytesocksClient that works on Java 8.
@@ -51,22 +52,28 @@ public class LegacyBytesocksClient implements BytesocksClient {
     @Override
     public BytesocksClient.Socket createAndConnect(BytesocksClient.Listener listener) throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(this.httpUrl + "create").openConnection();
-        con.setRequestMethod("GET");
-        con.setRequestProperty("User-Agent", this.userAgent);
-        if (con.getResponseCode() != 201) {
-            throw new RuntimeException("Request failed");
-        }
-
         String channelId = null;
-
-        for(Map.Entry<String, List<String>> entry : con.getHeaderFields().entrySet()) {
-            String key = entry.getKey();
-            List<String> value = entry.getValue();
-            if(key != null && key.equalsIgnoreCase("Location") && value != null && value.size() > 0) {
-                channelId = value.get(0);
-                if(channelId != null)
-                    break;
+        try {
+            // same limits as BytebinClient; spark commands wait on this while holding the command lock
+            con.setConnectTimeout((int) TimeUnit.SECONDS.toMillis(10));
+            con.setReadTimeout((int) TimeUnit.SECONDS.toMillis(10));
+            con.setRequestMethod("GET");
+            con.setRequestProperty("User-Agent", this.userAgent);
+            if (con.getResponseCode() != 201) {
+                throw new RuntimeException("Request failed");
             }
+
+            for(Map.Entry<String, List<String>> entry : con.getHeaderFields().entrySet()) {
+                String key = entry.getKey();
+                List<String> value = entry.getValue();
+                if(key != null && key.equalsIgnoreCase("Location") && value != null && value.size() > 0) {
+                    channelId = value.get(0);
+                    if(channelId != null)
+                        break;
+                }
+            }
+        } finally {
+            con.disconnect();
         }
 
         if(channelId == null) {

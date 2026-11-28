@@ -25,6 +25,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 import me.lucko.spark.common.sampler.ThreadDumper;
@@ -121,6 +122,11 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     @Override
     public TickReporter createTickReporter() {
         return new Forge1710TickReporter(TickEvent.Type.SERVER);
+    }
+
+    @Override
+    public PlayerPingProvider createPlayerPingProvider() {
+        return new Forge1710PlayerPingProvider(this.server);
     }
 
     @Override

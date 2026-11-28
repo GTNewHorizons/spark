@@ -50,7 +50,27 @@ import java.util.function.IntPredicate;
 public class JavaSampler extends AbstractSampler implements Runnable {
 
     /** The worker pool for inserting stack nodes */
-    private final ScheduledExecutorService workerPool = new SparkScheduledThreadPoolExecutor(6, new SparkThreadFactory("spark-java-sampler", false));
+    private final ScheduledExecutorService workerPool = createWorkerPool();
+
+    // GTNH: samples already queued when the profiler stops must still be inserted before the final export.
+    // Java 8 drops every queued task on shutdown under SparkScheduledThreadPoolExecutor's policy (Java 9+ keeps
+    // zero-delay ones), and upstream's export no longer waits for them (4fe8349).
+    private static ScheduledExecutorService createWorkerPool() {
+        SparkScheduledThreadPoolExecutor pool = new SparkScheduledThreadPoolExecutor(6, new SparkThreadFactory("spark-java-sampler", false));
+        pool.setExecuteExistingDelayedTasksAfterShutdownPolicy(true);
+        return pool;
+    }
+
+    private void awaitQueuedSamples() {
+        if (!this.workerPool.isShutdown()) {
+            return; // live export: don't block the running profiler
+        }
+        try {
+            this.workerPool.awaitTermination(15, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /** The main sampling task */
     private ScheduledFuture<?> task;
@@ -184,6 +204,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
 
     @Override
     public SamplerData toProto(SparkPlatform platform, ExportProps exportProps) {
+        awaitQueuedSamples();
         SamplerData.Builder proto = SamplerData.newBuilder();
         if (exportProps.channelInfo() != null) {
             proto.setChannelInfo(exportProps.channelInfo());

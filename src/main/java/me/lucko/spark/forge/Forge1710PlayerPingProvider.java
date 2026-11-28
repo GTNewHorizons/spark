@@ -27,7 +27,6 @@ import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 
-import java.util.List;
 import java.util.Map;
 
 public class Forge1710PlayerPingProvider implements PlayerPingProvider {
@@ -40,8 +39,12 @@ public class Forge1710PlayerPingProvider implements PlayerPingProvider {
     @Override
     public Map<String, Integer> poll() {
         ImmutableMap.Builder<String, Integer> builder = ImmutableMap.builder();
-        for (EntityPlayerMP player : (List<EntityPlayerMP>)this.server.getConfigurationManager().playerEntityList) {
-            builder.put(player.getGameProfile().getName(), player.ping);
+        // called off the server thread: toArray copies without iterating, so a player joining can't throw
+        for (Object entry : this.server.getConfigurationManager().playerEntityList.toArray()) {
+            if (entry instanceof EntityPlayerMP) {
+                EntityPlayerMP player = (EntityPlayerMP) entry;
+                builder.put(player.getGameProfile().getName(), player.ping);
+            }
         }
         return builder.build();
     }

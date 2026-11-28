@@ -198,6 +198,24 @@ public class Forge1710LegacyFilesTest {
         assertTrue(Files.exists(config.resolve("tmp-client").resolve("about.txt")));
     }
 
+    @Test
+    public void copiesLinkedConfigAndKeepsTheLink(@TempDir Path config) throws Exception {
+        write(config.resolve("shared.json"), SPARK_CONFIG);
+        Path link = config.resolve("config.json");
+        try {
+            Files.createSymbolicLink(link, link.getParent().relativize(config.resolve("shared.json")));
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "cannot create a symlink here");
+        }
+        Path spark = config.resolve("spark");
+
+        assertEquals(1, Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).size());
+
+        assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
+        assertTrue(Files.isSymbolicLink(link));
+        assertFalse(Files.isSymbolicLink(spark.resolve("config.json")));
+    }
+
     private static boolean link(Path link, Path target) throws Exception {
         try {
             Files.createSymbolicLink(link, target);
