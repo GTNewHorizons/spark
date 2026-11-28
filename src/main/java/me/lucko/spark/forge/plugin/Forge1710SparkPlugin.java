@@ -27,7 +27,7 @@ import cpw.mods.fml.common.ModContainer;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.SparkPlugin;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
-import me.lucko.spark.common.util.SparkThreadFactory;
+import me.lucko.spark.common.util.SparkScheduledThreadPoolExecutor;
 import me.lucko.spark.forge.Forge1710CommandSender;
 import me.lucko.spark.forge.Forge1710SparkMod;
 import net.minecraft.command.ICommand;
@@ -41,7 +41,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.logging.Level;
 
@@ -58,7 +57,7 @@ public abstract class Forge1710SparkPlugin implements SparkPlugin {
     protected Forge1710SparkPlugin(Forge1710SparkMod mod) {
         this.mod = mod;
         this.logger = LogManager.getLogger("spark");
-        this.scheduler = Executors.newScheduledThreadPool(4, new SparkThreadFactory());
+        this.scheduler = new SparkScheduledThreadPoolExecutor(4);
     }
 
     public void enable() {
