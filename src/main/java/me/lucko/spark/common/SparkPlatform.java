@@ -41,6 +41,8 @@ import me.lucko.spark.common.command.tabcomplete.TabCompleter;
 import me.lucko.spark.common.legacy.LegacyBytesocksClientFactory;
 import me.lucko.spark.common.monitor.cpu.CpuMonitor;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
+import me.lucko.spark.common.monitor.memory.MemoryAllocationInfo;
+import me.lucko.spark.common.monitor.memory.MemoryMonitor;
 import me.lucko.spark.common.monitor.net.NetworkMonitor;
 import me.lucko.spark.common.monitor.ping.PingStatistics;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
@@ -48,6 +50,7 @@ import me.lucko.spark.common.monitor.tick.SparkTickStatistics;
 import me.lucko.spark.common.monitor.tick.TickStatistics;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.PlatformStatisticsProvider;
+import me.lucko.spark.common.platform.WorldMetricsCollector;
 import me.lucko.spark.common.sampler.BackgroundSamplerManager;
 import me.lucko.spark.common.sampler.SamplerContainer;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
@@ -120,6 +123,7 @@ public class SparkPlatform {
     private final TickStatistics tickStatistics;
     private final PingStatistics pingStatistics;
     private final PlatformStatisticsProvider statisticsProvider;
+    private final WorldMetricsCollector worldMetricsCollector;
     private Map<String, GarbageCollectorStatistics> startupGcStatistics = ImmutableMap.of();
     private long serverNormalOperationStartTime;
     private final AtomicBoolean enabled = new AtomicBoolean(false);
@@ -182,6 +186,7 @@ public class SparkPlatform {
         this.pingStatistics = pingProvider != null ? new PingStatistics(pingProvider) : null;
 
         this.statisticsProvider = new PlatformStatisticsProvider(this);
+        this.worldMetricsCollector = new WorldMetricsCollector(this);
     }
 
     public void enable() {
@@ -200,7 +205,12 @@ public class SparkPlatform {
         if (this.pingStatistics != null) {
             this.pingStatistics.start();
         }
+
+        this.worldMetricsCollector.start();
+
         CpuMonitor.ensureMonitoring();
+        MemoryMonitor.ensureMonitoring();
+        MemoryAllocationInfo.ensureMonitoring();
         NetworkMonitor.ensureMonitoring();
 
         // poll startup GC statistics after plugins & the world have loaded
@@ -226,6 +236,7 @@ public class SparkPlatform {
         if (this.pingStatistics != null) {
             this.pingStatistics.close();
         }
+        this.worldMetricsCollector.close();
 
         for (CommandModule module : this.commandModules) {
             module.close();

@@ -57,7 +57,7 @@ public class SparkPlatformTest {
                             "spark.profiler",
                             "spark.tps",
                             "spark.ping",
-                            "spark.healthreport",
+                            "spark.health",
                             "spark.tickmonitor",
                             "spark.gc",
                             "spark.gcmonitor",

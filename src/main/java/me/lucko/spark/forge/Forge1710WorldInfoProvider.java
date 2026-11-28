@@ -95,14 +95,16 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
         public CountsResult pollCounts() {
             int players = this.server.getCurrentPlayerCount();
             int entities = 0;
+            int tileEntities = 0;
             int chunks = 0;
 
             for (WorldServer level : this.server.worldServers) {
                 entities += level.loadedEntityList.size();
+                tileEntities += level.loadedTileEntityList.size();
                 chunks += level.getChunkProvider().getLoadedChunkCount();
             }
 
-            return new CountsResult(players, entities, -1, chunks);
+            return new CountsResult(players, entities, tileEntities, chunks);
         }
 
         @Override
@@ -157,7 +159,7 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
                 return null;
             }
 
-            return new CountsResult(-1, level.loadedEntityList.size(), -1, level.getChunkProvider().getLoadedChunkCount());
+            return new CountsResult(-1, level.loadedEntityList.size(), level.loadedTileEntityList.size(), level.getChunkProvider().getLoadedChunkCount());
         }
 
         @Override

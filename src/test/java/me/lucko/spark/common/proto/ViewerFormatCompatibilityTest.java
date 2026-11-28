@@ -75,14 +75,6 @@ public class ViewerFormatCompatibilityTest {
 
     /** Viewer fields we don't send yet ("Message.field", viewer names). Fields we reserve (dropped legacy ones) need no entry. */
     private static final Set<String> NOT_YET_PORTED = new HashSet<>(Arrays.asList(
-            "SamplerMetadata.metrics",
-            "HeapMetadata.metrics",
-            "HealthMetadata.metrics",
-            "HealthData.channelInfo",
-            "ServerUpdateStatistics.metrics",
-            "PlatformStatistics.Memory.allocBpsLast1m",
-            "PlatformStatistics.Memory.allocBpsLast5m",
-            "PlatformStatistics.Memory.allocBpsLast15m"
     ));
 
     private static ProtoSchema viewer;
@@ -209,10 +201,13 @@ public class ViewerFormatCompatibilityTest {
             for (FieldDescriptorProto theirField : theirs.getFieldList()) {
                 FieldDescriptorProto myField = ProtoSchema.field(mine, theirField.getNumber());
                 String field = name + "." + theirField.getName() + " (" + theirField.getNumber() + ")";
+                boolean listed = NOT_YET_PORTED.contains(name + "." + theirField.getName());
                 if (myField == null) {
-                    if (!ProtoSchema.isReserved(mine, theirField.getNumber()) && !NOT_YET_PORTED.contains(name + "." + theirField.getName())) {
+                    if (!listed && !ProtoSchema.isReserved(mine, theirField.getNumber())) {
                         this.problems.add(field + " is missing (list it in NOT_YET_PORTED if spark doesn't send it yet)");
                     }
+                } else if (listed) {
+                    this.problems.add(field + " is ported now: remove it from NOT_YET_PORTED");
                 } else if (myField.getType() != theirField.getType()) {
                     this.problems.add(field + " is " + myField.getType() + " here, " + theirField.getType() + " in the viewer");
                 } else if (isRepeated(myField) != isRepeated(theirField)) {
