@@ -34,7 +34,7 @@
  * For more details, see https://docs.gradle.org/8.0.1/userguide/java_library_plugin.html#sec:java_library_configurations_graph
  */
 dependencies {
-    shadowImplementation("tools.profiler:async-profiler:4.0") // spark native version: 87b7b42 (v4.0)
+    shadowImplementation("tools.profiler:async-profiler:4.6") // spark native version: 557276c (v4.6)
     shadowImplementation("org.ow2.asm:asm:9.7")
     shadowImplementation("net.bytebuddy:byte-buddy-agent:1.14.17")
     shadowImplementation("com.google.protobuf:protobuf-javalite:4.31.1")
