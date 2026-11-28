@@ -77,6 +77,11 @@ public class ViewerFormatCompatibilityTest {
     private static final Set<String> NOT_YET_PORTED = new HashSet<>(Arrays.asList(
     ));
 
+    /** Fields upstream spark sends that the pinned viewer doesn't read yet ("Message.field", our names); exempt from EXTENSION_MIN_NUMBER. */
+    private static final Set<String> UPSTREAM_ONLY = new HashSet<>(Arrays.asList(
+            "PlatformMetadata.spark_version" // added in lucko/spark 8d8b449
+    ));
+
     private static ProtoSchema viewer;
     private static ProtoSchema ours;
 
@@ -221,10 +226,17 @@ public class ViewerFormatCompatibilityTest {
 
             for (FieldDescriptorProto myField : mine.getFieldList()) {
                 int number = myField.getNumber();
+                String field = name + "." + myField.getName() + " (" + number + ")";
+                boolean upstreamOnly = UPSTREAM_ONLY.contains(name + "." + myField.getName());
                 if (ProtoSchema.field(theirs, number) != null) {
+                    if (upstreamOnly) {
+                        this.problems.add(field + " is read by the viewer now: remove it from UPSTREAM_ONLY");
+                    }
                     continue;
                 }
-                String field = name + "." + myField.getName() + " (" + number + ")";
+                if (upstreamOnly) {
+                    continue;
+                }
                 if (ProtoSchema.isReserved(theirs, number)) {
                     this.problems.add(field + " reuses a number the viewer reserved");
                 } else if (number < EXTENSION_MIN_NUMBER) {
