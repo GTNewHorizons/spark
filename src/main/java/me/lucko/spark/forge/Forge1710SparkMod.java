@@ -31,6 +31,7 @@ import cpw.mods.fml.relauncher.Side;
 import me.lucko.spark.forge.plugin.Forge1710ClientSparkPlugin;
 import me.lucko.spark.forge.plugin.Forge1710ServerSparkPlugin;
 
+import java.io.IOException;
 import java.nio.file.Path;
 
 @Mod(
@@ -52,7 +53,15 @@ public class Forge1710SparkMod {
 
     @EventHandler
     public void preInit(FMLPreInitializationEvent e) {
-        this.configDirectory = e.getModConfigurationDirectory().toPath();
+        Path configDir = e.getModConfigurationDirectory().toPath();
+        this.configDirectory = configDir.resolve("spark");
+        try {
+            for (String change : Forge1710LegacyFiles.migrate(configDir, this.configDirectory)) {
+                e.getModLog().info(change);
+            }
+        } catch (IOException ex) {
+            e.getModLog().warn("Failed to move spark's old files from config/ to config/spark/", ex);
+        }
     }
 
     @EventHandler
