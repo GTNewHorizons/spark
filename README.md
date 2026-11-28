@@ -50,8 +50,9 @@ On a server, commands need op (or being the host of a LAN or single-player world
 Upstream's [documentation](https://spark.lucko.me/docs) covers every command and flag in detail.
 
 spark keeps its files in `config/spark/`: `config.json` (optional settings), the activity log, temporary files,
-heap dumps and profiles saved with `--save-to-file`. Files left directly in `config/` by older versions are moved
-there on startup.
+heap dumps and profiles saved with `--save-to-file`. On startup, `config.json` and the activity log left directly in
+`config/` by older versions are moved there, and the old `config/tmp` folders are cleared of spark's files. Heap dumps
+and saved profiles from older versions stay where they are.
 
 ## Development
 
