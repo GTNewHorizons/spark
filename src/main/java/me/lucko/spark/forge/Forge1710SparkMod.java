@@ -53,9 +53,17 @@ public class Forge1710SparkMod {
     @EventHandler
     public void preInit(FMLPreInitializationEvent e) {
         Path configDir = e.getModConfigurationDirectory().toPath();
-        this.configDirectory = configDir.resolve("spark");
-        for (String change : Forge1710LegacyFiles.migrate(configDir, this.configDirectory, e.getModLog()::warn)) {
+        Path sparkDir = configDir.resolve("spark");
+        boolean client = FMLCommonHandler.instance().getSide() == Side.CLIENT;
+        for (String change : Forge1710LegacyFiles.migrate(configDir, sparkDir, client, e.getModLog()::warn)) {
             e.getModLog().info(change);
+        }
+        if (Forge1710LegacyFiles.hasUnmovedConfig(configDir, sparkDir)) {
+            // keep the old settings (e.g. a private upload server) rather than starting on defaults
+            e.getModLog().warn("Could not move config/config.json to config/spark/, using config/ for spark's files until it can");
+            this.configDirectory = configDir;
+        } else {
+            this.configDirectory = sparkDir;
         }
     }
 

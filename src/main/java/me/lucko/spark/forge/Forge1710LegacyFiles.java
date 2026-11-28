@@ -31,6 +31,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -68,16 +69,20 @@ public final class Forge1710LegacyFiles {
      * Moves spark's old files from {@code configDir} into {@code sparkDir} and empties its old temp folders.
      * Each step runs on its own, so one failure doesn't stop the others.
      *
+     * @param client whether this is a client, which also had {@code tmp-client}
      * @return a description of each change, for logging
      */
-    public static List<String> migrate(Path configDir, Path sparkDir, BiConsumer<String, IOException> onFailure) {
+    public static List<String> migrate(Path configDir, Path sparkDir, boolean client, BiConsumer<String, IOException> onFailure) {
         List<String> changes = new ArrayList<>();
         moveIf(configDir.resolve("config.json"), sparkDir, Forge1710LegacyFiles::isSparkConfig, changes, onFailure);
+        if (hasUnmovedConfig(configDir, sparkDir)) {
+            return changes; // spark stays in config/ this time, so leave the rest there too
+        }
         moveIf(configDir.resolve("activity.json"), sparkDir, Forge1710LegacyFiles::isActivityLog, changes, onFailure);
-        for (String tmp : new String[]{"tmp", "tmp-client"}) {
+        for (String tmp : client ? new String[]{"tmp", "tmp-client"} : new String[]{"tmp"}) {
             Path dir = configDir.resolve(tmp);
             try {
-                if (isSparkTmpDir(dir)) {
+                if (isRealDirectory(configDir, dir) && isSparkTmpDir(dir)) {
                     removeSparkTmpFiles(dir, changes);
                 }
             } catch (IOException e) {
@@ -85,6 +90,23 @@ public final class Forge1710LegacyFiles {
             }
         }
         return changes;
+    }
+
+    /**
+     * Whether {@code config.json} in {@code configDir} holds spark settings that weren't moved to {@code sparkDir}
+     * (both moving and copying failed), so spark should keep using the old folder for now.
+     */
+    public static boolean hasUnmovedConfig(Path configDir, Path sparkDir) {
+        Path legacy = configDir.resolve("config.json");
+        return Files.isRegularFile(legacy) && !Files.exists(sparkDir.resolve("config.json")) && isSparkConfig(readJson(legacy));
+    }
+
+    /** False for symlinks and Windows junctions, which may point at files that aren't this instance's. */
+    private static boolean isRealDirectory(Path configDir, Path dir) throws IOException {
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        return dir.toRealPath().equals(configDir.toRealPath().resolve(dir.getFileName()));
     }
 
     private static void moveIf(Path file, Path sparkDir, Predicate<JsonElement> check, List<String> changes, BiConsumer<String, IOException> onFailure) {
@@ -108,7 +130,7 @@ public final class Forge1710LegacyFiles {
     }
 
     private static void copy(Path file, Path target) throws IOException {
-        Path partial = target.resolveSibling(target.getFileName() + ".partial");
+        Path partial = Files.createTempFile(target.getParent(), target.getFileName() + ".", ".partial");
         try {
             Files.copy(file, partial, StandardCopyOption.REPLACE_EXISTING);
             Files.move(partial, target);

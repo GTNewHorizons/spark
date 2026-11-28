@@ -49,6 +49,20 @@ public class HealthModuleTest {
         }
     }
 
+    @Test
+    public void dashboardsOpenedDuringShutdownAreClosed(@TempDir Path directory) throws Exception {
+        try (TestSparkPlugin plugin = new TestSparkPlugin(directory)) {
+            HealthModule module = new HealthModule();
+            module.close();
+
+            FakeSocket fake = new FakeSocket();
+            HealthReportViewerSocket socket = new HealthReportViewerSocket(plugin.platform(), new FakeClient(fake));
+
+            assertFalse(module.track(socket));
+            assertFalse(fake.open);
+        }
+    }
+
     private static final class FakeClient implements BytesocksClient {
         private final Socket socket;
 

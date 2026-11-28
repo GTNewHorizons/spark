@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 
@@ -38,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class Forge1710LegacyFilesTest {
 
@@ -55,7 +57,7 @@ public class Forge1710LegacyFilesTest {
         new TemporaryFiles(config.resolve("tmp-client"));
         Path spark = config.resolve("spark");
 
-        assertEquals(4, Forge1710LegacyFiles.migrate(config, spark, NO_FAILURES).size());
+        assertEquals(4, Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).size());
 
         assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
         assertEquals(ACTIVITY_LOG, read(spark.resolve("activity.json")));
@@ -73,7 +75,7 @@ public class Forge1710LegacyFilesTest {
         write(config.resolve("tmp").resolve("nested").resolve("unrelated.bin"), "x");
         Path spark = config.resolve("spark");
 
-        assertTrue(Forge1710LegacyFiles.migrate(config, spark, NO_FAILURES).isEmpty());
+        assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).isEmpty());
 
         assertTrue(Files.exists(config.resolve("config.json")));
         assertTrue(Files.exists(config.resolve("activity.json")));
@@ -92,7 +94,7 @@ public class Forge1710LegacyFilesTest {
                 ACTIVITY_LOG.replace("\"value\":\"u\"", "\"value\":{}")
         }) {
             write(config.resolve("activity.json"), log);
-            assertTrue(Forge1710LegacyFiles.migrate(config, spark, NO_FAILURES).isEmpty(), log);
+            assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).isEmpty(), log);
         }
     }
 
@@ -102,7 +104,7 @@ public class Forge1710LegacyFilesTest {
         write(config.resolve("tmp").resolve("spark-1a2b-libasyncProfiler.so.tmp"), "x");
         write(config.resolve("tmp").resolve("unrelated.bin"), "x");
 
-        assertEquals(1, Forge1710LegacyFiles.migrate(config, config.resolve("spark"), NO_FAILURES).size());
+        assertEquals(1, Forge1710LegacyFiles.migrate(config, config.resolve("spark"), true, NO_FAILURES).size());
 
         assertFalse(Files.exists(config.resolve("tmp").resolve("about.txt")));
         assertFalse(Files.exists(config.resolve("tmp").resolve("spark-1a2b-libasyncProfiler.so.tmp")));
@@ -115,7 +117,7 @@ public class Forge1710LegacyFilesTest {
         Path spark = config.resolve("spark");
         write(spark.resolve("config.json"), "{\"viewerUrl\":\"new\"}");
 
-        assertTrue(Forge1710LegacyFiles.migrate(config, spark, NO_FAILURES).isEmpty());
+        assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).isEmpty());
 
         assertEquals("{\"viewerUrl\":\"new\"}", read(spark.resolve("config.json")));
         assertEquals(SPARK_CONFIG, read(config.resolve("config.json")));
@@ -129,14 +131,92 @@ public class Forge1710LegacyFilesTest {
 
         List<String> changes;
         try (FileInputStream held = new FileInputStream(config.resolve("config.json").toFile())) {
-            changes = Forge1710LegacyFiles.migrate(config, spark, NO_FAILURES);
+            changes = Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES);
         }
 
         assertEquals(1, changes.size());
         assertTrue(changes.get(0).startsWith("copied"), changes.get(0));
         assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
         assertTrue(Files.exists(config.resolve("config.json")));
-        assertFalse(Files.exists(spark.resolve("config.json.partial")));
+        try (java.util.stream.Stream<Path> files = Files.list(spark)) {
+            assertEquals(1, files.count()); // no staging file left
+        }
+    }
+
+    @Test
+    public void keepsExistingPartialFile(@TempDir Path config) throws Exception {
+        assumeWindows();
+        write(config.resolve("config.json"), SPARK_CONFIG);
+        Path spark = config.resolve("spark");
+        write(spark.resolve("config.json.partial"), "mine");
+
+        try (FileInputStream held = new FileInputStream(config.resolve("config.json").toFile())) {
+            Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES);
+        }
+
+        assertEquals("mine", read(spark.resolve("config.json.partial")));
+        assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
+    }
+
+    @Test
+    public void staysInConfigWhenConfigCannotBeMoved(@TempDir Path config) throws Exception {
+        write(config.resolve("config.json"), SPARK_CONFIG);
+        write(config.resolve("activity.json"), ACTIVITY_LOG);
+        Path spark = config.resolve("spark");
+        write(spark, "not a folder"); // nothing can be created in it
+
+        List<String> failures = new ArrayList<>();
+        assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, (message, e) -> failures.add(message)).isEmpty());
+
+        assertEquals(1, failures.size());
+        assertTrue(Forge1710LegacyFiles.hasUnmovedConfig(config, spark));
+        assertTrue(Files.exists(config.resolve("activity.json")));
+    }
+
+    @Test
+    public void skipsLinkedTempFolders(@TempDir Path config, @TempDir Path elsewhere) throws Exception {
+        new TemporaryFiles(elsewhere);
+        write(elsewhere.resolve("spark-1a2b-profile-data.jfr.tmp"), "x");
+        Path link = config.resolve("tmp");
+        assumeTrue(link(link, elsewhere), "cannot create a symlink or junction here");
+        try {
+            assertTrue(Forge1710LegacyFiles.migrate(config, config.resolve("spark"), true, NO_FAILURES).isEmpty());
+        } finally {
+            Files.delete(link); // removes the link only; @TempDir cleanup can't handle junctions
+        }
+
+        assertTrue(Files.exists(elsewhere.resolve("about.txt")));
+        assertTrue(Files.exists(elsewhere.resolve("spark-1a2b-profile-data.jfr.tmp")));
+    }
+
+    @Test
+    public void serversLeaveTheClientTempFolder(@TempDir Path config) throws Exception {
+        new TemporaryFiles(config.resolve("tmp-client"));
+
+        assertTrue(Forge1710LegacyFiles.migrate(config, config.resolve("spark"), false, NO_FAILURES).isEmpty());
+
+        assertTrue(Files.exists(config.resolve("tmp-client").resolve("about.txt")));
+    }
+
+    private static boolean link(Path link, Path target) throws Exception {
+        try {
+            Files.createSymbolicLink(link, target);
+            return true;
+        } catch (IOException | UnsupportedOperationException e) {
+            if (!System.getProperty("os.name").startsWith("Windows")) {
+                return false;
+            }
+            // junctions need no special rights on Windows
+            Process process = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString()).redirectErrorStream(true).start();
+            while (process.getInputStream().read() != -1) {
+                // mklink's output isn't needed
+            }
+            return process.waitFor() == 0 && Files.isDirectory(link);
+        }
+    }
+
+    private static void assumeWindows() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"), "FileInputStream blocks renames only on Windows");
     }
 
     private static void write(Path file, String content) throws Exception {

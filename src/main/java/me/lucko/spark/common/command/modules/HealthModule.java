@@ -57,12 +57,12 @@ import java.lang.management.MemoryUsage;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 
@@ -80,19 +80,31 @@ import static net.kyori.adventure.text.format.TextDecoration.BOLD;
 public class HealthModule implements CommandModule {
 
     // GTNH: live dashboards are closed with the platform, so they don't keep reporting a stopped server
-    private final Set<HealthReportViewerSocket> dashboards = ConcurrentHashMap.newKeySet();
+    private final Set<HealthReportViewerSocket> dashboards = new HashSet<>();
+    private boolean closed = false;
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        this.closed = true;
         for (HealthReportViewerSocket socket : this.dashboards) {
             closeQuietly(socket);
         }
         this.dashboards.clear();
     }
 
-    void track(HealthReportViewerSocket socket) {
+    /** @return false if the module was closed meanwhile; the socket is then closed too */
+    synchronized boolean track(HealthReportViewerSocket socket) {
+        if (this.closed) {
+            closeQuietly(socket);
+            return false;
+        }
         this.dashboards.removeIf(s -> !s.isOpen());
         this.dashboards.add(socket);
+        return true;
+    }
+
+    private synchronized void untrack(HealthReportViewerSocket socket) {
+        this.dashboards.remove(socket);
     }
 
     private static void closeQuietly(HealthReportViewerSocket socket) {
@@ -298,9 +310,16 @@ public class HealthModule implements CommandModule {
 
             try {
                 socket = new HealthReportViewerSocket(platform, bytesocksClient);
+                if (!track(socket)) {
+                    return; // spark is shutting down
+                }
                 data.setChannelInfo(socket.getPayload());
-                track(socket);
             } catch (Exception e) {
+                if (socket != null) {
+                    untrack(socket);
+                    closeQuietly(socket);
+                    socket = null;
+                }
                 resp.replyPrefixed(text("An error occurred whilst opening the live viewer connection.", RED));
                 platform.getPlugin().log(Level.WARNING, "Error whilst opening live viewer connection", e);
             }
@@ -320,7 +339,7 @@ public class HealthModule implements CommandModule {
             platform.getActivityLog().addToLog(Activity.urlActivity(resp.senderData(), System.currentTimeMillis(), "Health report", url));
         } catch (Exception e) {
             if (socket != null) {
-                this.dashboards.remove(socket);
+                untrack(socket);
                 closeQuietly(socket);
             }
             resp.broadcastPrefixed(text("An error occurred whilst uploading the data.", RED));
