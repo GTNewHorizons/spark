@@ -43,9 +43,14 @@ public enum MemoryAllocationInfo {
     private static final Method GET_TOTAL_THREAD_ALLOCATED_BYTES_METHOD;
 
     /* Bytes per second - rolling averages */
-    public static final RollingAverage BPS_AVERAGE_1_MIN = new RollingAverage(60);
-    public static final RollingAverage BPS_AVERAGE_5_MIN = new RollingAverage(60 * 5);
-    public static final RollingAverage BPS_AVERAGE_15_MIN = new RollingAverage(60 * 15);
+    // GTNH: sized from the polling interval (10s), upstream's 60/300/900 samples cover 10/50/150 minutes
+    public static final RollingAverage BPS_AVERAGE_1_MIN = new RollingAverage(samplesPerMinutes(1));
+    public static final RollingAverage BPS_AVERAGE_5_MIN = new RollingAverage(samplesPerMinutes(5));
+    public static final RollingAverage BPS_AVERAGE_15_MIN = new RollingAverage(samplesPerMinutes(15));
+
+    static int samplesPerMinutes(int minutes) {
+        return Math.max(1, minutes * 60_000 / Metrics.INTERVAL_MILLIS);
+    }
 
     static {
         java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();

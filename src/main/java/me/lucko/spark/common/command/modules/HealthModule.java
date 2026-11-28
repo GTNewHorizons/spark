@@ -62,6 +62,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 
@@ -78,6 +79,30 @@ import static net.kyori.adventure.text.format.TextDecoration.BOLD;
 
 public class HealthModule implements CommandModule {
 
+    // GTNH: live dashboards are closed with the platform, so they don't keep reporting a stopped server
+    private final Set<HealthReportViewerSocket> dashboards = ConcurrentHashMap.newKeySet();
+
+    @Override
+    public void close() {
+        for (HealthReportViewerSocket socket : this.dashboards) {
+            closeQuietly(socket);
+        }
+        this.dashboards.clear();
+    }
+
+    void track(HealthReportViewerSocket socket) {
+        this.dashboards.removeIf(s -> !s.isOpen());
+        this.dashboards.add(socket);
+    }
+
+    private static void closeQuietly(HealthReportViewerSocket socket) {
+        try {
+            socket.close();
+        } catch (Exception e) {
+            // already closed
+        }
+    }
+
     @Override
     public void registerCommands(Consumer<Command> consumer) {
         consumer.accept(Command.builder()
@@ -87,7 +112,7 @@ public class HealthModule implements CommandModule {
                 .argumentUsage("upload", "", null)
                 .argumentUsage("show", "memory", null)
                 .argumentUsage("show", "network", null)
-                .executor(HealthModule::healthReport)
+                .executor(this::healthReport)
                 .tabCompleter((platform, sender, arguments) -> {
                     List<String> opts = Collections.emptyList();
                     if (!arguments.isEmpty()) {
@@ -212,7 +237,7 @@ public class HealthModule implements CommandModule {
         );
     }
 
-    private static void healthReport(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, Arguments arguments) {
+    private void healthReport(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, Arguments arguments) {
         String subCommand = arguments.subCommand() == null ? "" : arguments.subCommand();
 
         if (subCommand.equals("show")) {
@@ -249,7 +274,7 @@ public class HealthModule implements CommandModule {
         resp.reply(report);
     }
 
-    private static void healthReportUpload(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, boolean dashboard) {
+    private void healthReportUpload(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, boolean dashboard) {
         resp.replyPrefixed(text("Generating server health report..."));
 
         SparkProtos.HealthMetadata.Builder metadata = SparkProtos.HealthMetadata.newBuilder();
@@ -263,6 +288,7 @@ public class HealthModule implements CommandModule {
             data.putAllTimeWindowStatistics(activeSampler.exportWindowStatistics());
         }
 
+        HealthReportViewerSocket socket = null;
         if (dashboard) {
             BytesocksClient bytesocksClient = platform.getBytesocksClient();
             if (bytesocksClient == null) {
@@ -271,8 +297,9 @@ public class HealthModule implements CommandModule {
             }
 
             try {
-                HealthReportViewerSocket socket = new HealthReportViewerSocket(platform, bytesocksClient);
+                socket = new HealthReportViewerSocket(platform, bytesocksClient);
                 data.setChannelInfo(socket.getPayload());
+                track(socket);
             } catch (Exception e) {
                 resp.replyPrefixed(text("An error occurred whilst opening the live viewer connection.", RED));
                 platform.getPlugin().log(Level.WARNING, "Error whilst opening live viewer connection", e);
@@ -292,6 +319,10 @@ public class HealthModule implements CommandModule {
             );
             platform.getActivityLog().addToLog(Activity.urlActivity(resp.senderData(), System.currentTimeMillis(), "Health report", url));
         } catch (Exception e) {
+            if (socket != null) {
+                this.dashboards.remove(socket);
+                closeQuietly(socket);
+            }
             resp.broadcastPrefixed(text("An error occurred whilst uploading the data.", RED));
             platform.getPlugin().log(Level.SEVERE, "An error occurred whilst uploading data", e);
         }

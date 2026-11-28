@@ -20,8 +20,10 @@
 
 package me.lucko.spark.common.monitor.memory;
 
+import me.lucko.spark.common.metric.Metrics;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MemoryAllocationInfoTest {
@@ -30,5 +32,11 @@ public class MemoryAllocationInfoTest {
     public void testMemoryAllocationInfo() {
         long bytes = MemoryAllocationInfo.getTotalThreadAllocatedBytes();
         assertTrue(bytes >= 0);
+    }
+
+    @Test
+    public void averagesCoverTheAdvertisedMinutes() {
+        assertEquals(60_000, MemoryAllocationInfo.samplesPerMinutes(1) * Metrics.INTERVAL_MILLIS);
+        assertEquals(15 * 60_000, MemoryAllocationInfo.samplesPerMinutes(15) * Metrics.INTERVAL_MILLIS);
     }
 }
