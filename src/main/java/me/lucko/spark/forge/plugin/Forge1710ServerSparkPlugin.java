@@ -43,6 +43,8 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     private final Queue<Runnable> scheduledServerTasks = Queues.newArrayDeque();
 
     private final ThreadDumper.GameThread gameThreadDumper;
+    private Forge1710PlayerPingProvider pingProvider;
+    private int ticks;
 
     public static Forge1710ServerSparkPlugin register(Forge1710SparkMod mod, FMLServerStartingEvent event) {
         Forge1710ServerSparkPlugin plugin = new Forge1710ServerSparkPlugin(mod, event.getServer());
@@ -65,6 +67,9 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     @SubscribeEvent
     public void onServerTickEnd(TickEvent.ServerTickEvent event) {
         if(event.phase == TickEvent.Phase.START) {
+            if (this.pingProvider != null && ++this.ticks % 20 == 0) {
+                this.pingProvider.update();
+            }
             synchronized(scheduledServerTasks) {
                 while (!scheduledServerTasks.isEmpty())
                 {
@@ -126,7 +131,8 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
 
     @Override
     public PlayerPingProvider createPlayerPingProvider() {
-        return new Forge1710PlayerPingProvider(this.server);
+        this.pingProvider = new Forge1710PlayerPingProvider(this.server); // refreshed every second by onServerTickEnd
+        return this.pingProvider;
     }
 
     @Override

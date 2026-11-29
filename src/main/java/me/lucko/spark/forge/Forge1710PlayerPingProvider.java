@@ -20,32 +20,37 @@
 
 package me.lucko.spark.forge;
 
-import com.google.common.collect.ImmutableMap;
 
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 public class Forge1710PlayerPingProvider implements PlayerPingProvider {
     private final MinecraftServer server;
+    // the player list is a plain ArrayList owned by the server thread; async readers get this snapshot
+    private volatile Map<String, Integer> snapshot = Collections.emptyMap();
 
     public Forge1710PlayerPingProvider(MinecraftServer server) {
         this.server = server;
     }
 
+    /** Server thread only. */
+    public void update() {
+        Map<String, Integer> pings = new HashMap<>();
+        for (Object entry : this.server.getConfigurationManager().playerEntityList) {
+            EntityPlayerMP player = (EntityPlayerMP) entry;
+            pings.put(player.getGameProfile().getName(), player.ping);
+        }
+        this.snapshot = Collections.unmodifiableMap(pings);
+    }
+
     @Override
     public Map<String, Integer> poll() {
-        ImmutableMap.Builder<String, Integer> builder = ImmutableMap.builder();
-        // called off the server thread: toArray copies without iterating, so a player joining can't throw
-        for (Object entry : this.server.getConfigurationManager().playerEntityList.toArray()) {
-            if (entry instanceof EntityPlayerMP) {
-                EntityPlayerMP player = (EntityPlayerMP) entry;
-                builder.put(player.getGameProfile().getName(), player.ping);
-            }
-        }
-        return builder.build();
+        return this.snapshot;
     }
 }

@@ -38,8 +38,11 @@ import me.lucko.spark.proto.SparkSamplerProtos.SamplerData;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
 import java.lang.management.ThreadMXBean;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntPredicate;
@@ -50,20 +53,27 @@ import java.util.function.IntPredicate;
 public class JavaSampler extends AbstractSampler implements Runnable {
 
     /** The worker pool for inserting stack nodes */
+    /** Threads of {@link #workerPool}: a live export running on one of them must not wait for the pool */
+    private final Set<Thread> workerThreads = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService workerPool = createWorkerPool();
 
     // GTNH: samples already queued when the profiler stops must still be inserted before the final export.
     // Java 8 drops every queued task on shutdown under SparkScheduledThreadPoolExecutor's policy (Java 9+ keeps
     // zero-delay ones), and upstream's export no longer waits for them (4fe8349).
-    private static ScheduledExecutorService createWorkerPool() {
-        SparkScheduledThreadPoolExecutor pool = new SparkScheduledThreadPoolExecutor(6, new SparkThreadFactory("spark-java-sampler", false));
+    private ScheduledExecutorService createWorkerPool() {
+        ThreadFactory factory = new SparkThreadFactory("spark-java-sampler", false);
+        SparkScheduledThreadPoolExecutor pool = new SparkScheduledThreadPoolExecutor(6, runnable -> {
+            Thread thread = factory.newThread(runnable);
+            this.workerThreads.add(thread);
+            return thread;
+        });
         pool.setExecuteExistingDelayedTasksAfterShutdownPolicy(true);
         return pool;
     }
 
     private void awaitQueuedSamples() {
-        if (!this.workerPool.isShutdown()) {
-            return; // live export: don't block the running profiler
+        if (!this.workerPool.isShutdown() || this.workerThreads.contains(Thread.currentThread())) {
+            return; // live export (window rotation): don't block the profiler or wait on our own pool
         }
         try {
             this.workerPool.awaitTermination(15, TimeUnit.SECONDS);
