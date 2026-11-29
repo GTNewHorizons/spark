@@ -120,10 +120,11 @@ public class HealthModule implements CommandModule {
         consumer.accept(Command.builder()
                 .aliases("health", "healthreport")
                 .allowSubCommand(true)
-                .argumentUsage("dashboard", "", null)
-                .argumentUsage("upload", "", null)
                 .argumentUsage("show", "memory", null)
                 .argumentUsage("show", "network", null)
+                .argumentUsage("upload", "", null)
+                .argumentUsage("dashboard", "", null)
+                .argumentUsage("stop", "", null)
                 .executor(this::healthReport)
                 .tabCompleter((platform, sender, arguments) -> {
                     List<String> opts = Collections.emptyList();
@@ -135,7 +136,7 @@ public class HealthModule implements CommandModule {
                         }
                     }
                     return TabCompleter.create()
-                            .at(0, CompletionSupplier.startsWith(Arrays.asList("dashboard", "upload", "show")))
+                            .at(0, CompletionSupplier.startsWith(Arrays.asList("show", "upload", "dashboard", "stop")))
                             .from(1, CompletionSupplier.startsWith(opts))
                             .complete(arguments);
                 })
@@ -252,11 +253,39 @@ public class HealthModule implements CommandModule {
     private void healthReport(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, Arguments arguments) {
         String subCommand = arguments.subCommand() == null ? "" : arguments.subCommand();
 
-        if (subCommand.equals("show")) {
-            healthReportShow(platform, sender, resp, arguments);
-        } else {
-            healthReportUpload(platform, sender, resp, !subCommand.equals("upload"));
+        // GTNH: upstream made bare "health" open a live dashboard that keeps uploading while any viewer page is open.
+        // Keep the older behaviour (print in chat, --upload for a link) and make the live dashboard explicit.
+        switch (subCommand) {
+            case "dashboard":
+                healthReportUpload(platform, sender, resp, true);
+                break;
+            case "upload":
+                healthReportUpload(platform, sender, resp, false);
+                break;
+            case "stop":
+                int stopped = stopDashboards();
+                resp.replyPrefixed(text(stopped == 0
+                        ? "There is no live health dashboard running."
+                        : "Stopped " + stopped + " live health dashboard" + (stopped == 1 ? "" : "s") + "."));
+                break;
+            default:
+                if (subCommand.isEmpty() && arguments.boolFlag("upload")) {
+                    healthReportUpload(platform, sender, resp, false);
+                } else {
+                    healthReportShow(platform, sender, resp, arguments);
+                }
         }
+    }
+
+    /** @return how many open dashboards were closed */
+    synchronized int stopDashboards() {
+        this.dashboards.removeIf(s -> !s.isOpen());
+        int stopped = this.dashboards.size();
+        for (HealthReportViewerSocket socket : this.dashboards) {
+            closeQuietly(socket);
+        }
+        this.dashboards.clear();
+        return stopped;
     }
 
     private static void healthReportShow(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, Arguments arguments) {
@@ -336,6 +365,9 @@ public class HealthModule implements CommandModule {
                     .clickEvent(ClickEvent.openUrl(url))
                     .build()
             );
+            if (socket != null) {
+                resp.replyPrefixed(text("Live: updates while the page is open. Stop it with /" + platform.getPlugin().getCommandName() + " health stop", GRAY));
+            }
             platform.getActivityLog().addToLog(Activity.urlActivity(resp.senderData(), System.currentTimeMillis(), "Health report", url));
         } catch (Exception e) {
             if (socket != null) {

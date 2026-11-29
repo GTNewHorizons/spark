@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +47,23 @@ public class HealthModuleTest {
 
             assertFalse(fake.open);
             assertFalse(socket.isOpen());
+        }
+    }
+
+    @Test
+    public void stopClosesOpenDashboards(@TempDir Path directory) throws Exception {
+        try (TestSparkPlugin plugin = new TestSparkPlugin(directory)) {
+            HealthModule module = new HealthModule();
+            FakeSocket fake = new FakeSocket();
+            module.track(new HealthReportViewerSocket(plugin.platform(), new FakeClient(fake)));
+
+            assertEquals(1, module.stopDashboards());
+            assertFalse(fake.open);
+            assertEquals(0, module.stopDashboards());
+
+            FakeSocket next = new FakeSocket();
+            assertTrue(module.track(new HealthReportViewerSocket(plugin.platform(), new FakeClient(next))));
+            assertTrue(next.open); // stop isn't shutdown: new dashboards still open
         }
     }
 

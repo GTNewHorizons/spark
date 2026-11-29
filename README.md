@@ -11,7 +11,7 @@ so profiles, heap summaries and health reports read there exactly like upstream 
 - **CPU profiler**: finds what causes lag (low TPS, long ticks, client stutter) and uploads an interactive call tree.
 - **Memory**: heap summaries (instance counts and sizes per class), full heap dumps, GC monitoring.
 - **Health reports**: TPS, MSPT, CPU, memory, disk, network, plus graphs of the last hour (TPS, MSPT, CPU, memory,
-  allocation rate, players, entities, tile entities, chunks, ping). `/spark health` opens a live dashboard.
+  allocation rate, players, entities, tile entities, chunks, ping). `/spark health dashboard` opens a live dashboard.
 
 ### Profiler engines
 
@@ -28,6 +28,8 @@ so profiles, heap summaries and health reports read there exactly like upstream 
   hides them by default.
 - **World stats** include tile entity counts.
 - Slow `/spark` commands only start logging "might be stuck" warnings after 30 seconds.
+- `/spark health` prints in chat as before; the live dashboard needs `/spark health dashboard` and can be closed with
+  `/spark health stop` (upstream opens it on bare `/spark health`).
 
 ## Commands
 
@@ -40,7 +42,7 @@ On a server, commands need op (or being the host of a LAN or single-player world
 | `/spark profiler stop` | Stop and upload; prints the viewer link |
 | `/spark profiler open` | Open the running profile live in the viewer |
 | `/spark profiler info` / `cancel` | Status of the running profile / stop without uploading |
-| `/spark health` | Upload a live health report; `/spark health show` prints it in chat, `/spark health upload` gives a static link |
+| `/spark health` | Print a health report in chat (`--memory`, `--network` for more); `upload` gives a static link, `dashboard` a live one that updates while its page is open, `stop` closes live ones |
 | `/spark tps`, `/spark ping` | Quick TPS / CPU and player ping summaries |
 | `/spark tickmonitor` | Report ticks longer than a threshold |
 | `/spark heapsummary`, `/spark heapdump` | Upload a heap summary / write an HPROF heap dump |
