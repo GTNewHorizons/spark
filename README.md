@@ -1,79 +1,86 @@
-<h1 align="center">
-	<img
-		alt="spark"
-		src="https://i.imgur.com/ykHn9vx.png">
-</h1>
+# spark for GT New Horizons
 
-<h3 align="center">
-  spark is a performance profiler for Minecraft clients, servers and proxies.
-</h3>
+A performance profiler for Minecraft **1.7.10** (Forge), maintained for [GT New Horizons](https://github.com/GTNewHorizons).
+It is a fork of [lucko/spark](https://github.com/lucko/spark) that keeps only the Forge 1.7.10 platform.
 
-#### Useful Links
-* [**Website**](https://spark.lucko.me/) - browse the project homepage
-* [**Documentation**](https://spark.lucko.me/docs) - read documentation and usage guides
-* [**Downloads**](https://spark.lucko.me/download) - latest plugin/mod downloads
+Reports open on [spark.lucko.me](https://spark.lucko.me), the upstream viewer. This fork keeps upstream's upload format,
+so profiles, heap summaries and health reports read there exactly like upstream ones.
 
+## What it does
 
-## What does spark do?
+- **CPU profiler**: finds what causes lag (low TPS, long ticks, client stutter) and uploads an interactive call tree.
+- **Memory**: heap summaries (instance counts and sizes per class), full heap dumps, GC monitoring.
+- **Health reports**: TPS, MSPT, CPU, memory, disk, network, plus graphs of the last hour (TPS, MSPT, CPU, memory,
+  allocation rate, players, entities, tile entities, chunks, ping). `/spark health dashboard` opens a live dashboard.
 
-spark is made up of three separate components:
+### Profiler engines
 
-* **CPU Profiler**: Diagnose performance issues.
-* **Memory Inspection**: Diagnose memory issues.
-* **Server Health Reporting**: Keep track of overall server health.
+- **async** ([async-profiler](https://github.com/async-profiler/async-profiler) 4.6): Linux and macOS. Lowest overhead,
+  and the only engine for `--alloc` (allocations) and `--lock` (lock contention).
+- **Java**: everywhere else (Windows), or with `--force-java-sampler`.
 
-### :zap: CPU Profiler
+### GTNH-specific changes
 
-spark's profiler can be used to diagnose performance issues: "lag", low tick rate, high CPU usage, etc.
+- **Mod attribution**: every class in a profile is mapped to the mod it came from, using the jar it was loaded from.
+  Jars holding several mods (GT5-Unofficial) are split by package, and coremods without a mod container are named
+  after their jar. Methods merged into vanilla or other mods' classes by a mixin are credited to the mixin's mod.
+- **Mod list**: reports include the loaded mods. Minecraft, FML, Forge and MCP are flagged built-in, so the viewer
+  hides them by default.
+- **World stats** include tile entity counts.
+- Slow `/spark` commands only start logging "might be stuck" warnings after 30 seconds.
+- `/spark health` prints in chat as before; the live dashboard needs `/spark health dashboard` and can be closed with
+  `/spark health stop` (upstream opens it on bare `/spark health`).
 
-It is:
+## Commands
 
-* **Lightweight** - can be ran in production with minimal impact.
-* **Easy to use** - no configuration or setup necessary, just install the plugin/mod.
-* **Quick to produce results** - running for just ~30 seconds is enough to produce useful insights into problematic areas for performance.
-* **Customisable** - can be tuned to target specific threads, sample at a specific interval, record only "laggy" periods, etc
-* **Highly readable** - simple tree structure lends itself to easy analysis and interpretation. The viewer can also apply deobfuscation mappings.
+Server: `/spark`. Client-side (single player or any server): `/sparkc`.
+On a server, commands need op (or being the host of a LAN or single-player world).
 
-It works by sampling statistical data about the systems activity, and constructing a call graph based on this data. The call graph is then displayed in an online viewer for further analysis by the user.
+| Command | What it does |
+|---|---|
+| `/spark profiler start` | Start profiling. Useful flags: `--timeout <seconds>`, `--thread *`, `--only-ticks-over <ms>`, `--alloc`, `--lock`, `--force-java-sampler` |
+| `/spark profiler stop` | Stop and upload; prints the viewer link |
+| `/spark profiler open` | Open the running profile live in the viewer |
+| `/spark profiler info` / `cancel` | Status of the running profile / stop without uploading |
+| `/spark health` | Print a health report in chat (`--memory`, `--network` for more); `upload` gives a static link, `dashboard` a live one that updates while its page is open, `stop` closes live ones |
+| `/spark tps`, `/spark ping` | Quick TPS / CPU and player ping summaries |
+| `/spark tickmonitor` | Report ticks longer than a threshold |
+| `/spark heapsummary`, `/spark heapdump` | Upload a heap summary / write an HPROF heap dump |
+| `/spark gc`, `/spark gcmonitor` | GC statistics / report each garbage collection |
+| `/spark activity` | Recent spark activity (uploads, dumps) |
 
-There are two different profiler engines:
-* Native/Async - uses the [async-profiler](https://github.com/async-profiler/async-profiler) library (*only available on Linux & macOS systems*)
-* Java - uses `ThreadMXBean`, an improved version of the popular [WarmRoast profiler](https://github.com/sk89q/WarmRoast) by sk89q.
+Upstream's [documentation](https://spark.lucko.me/docs) covers every command and flag in detail.
 
-### :zap: Memory Inspection
+spark keeps its files in `config/spark/`: `config.json` (optional settings), the activity log, temporary files,
+heap dumps and profiles saved with `--save-to-file`. On startup, `config.json` and the activity log left directly in
+`config/` by older versions are moved there, and the old `config/tmp` folders are cleared of spark's files. Heap dumps
+and saved profiles from older versions stay where they are.
 
-spark includes a number of tools which are useful for diagnosing memory issues with a server.
+## Development
 
-* **Heap Summary** - take & analyse a basic snapshot of the servers memory
-  * A simple view of the JVM's heap, see memory usage and instance counts for each class
-  * Not intended to be a full replacement of proper memory analysis tools. (see next item)
-* **Heap Dump** - take a full (HPROF) snapshot of the servers memory
-  * Dumps (& optionally compresses) a full snapshot of JVM's heap.
-  * This snapshot can then be inspected using conventional analysis tools.
-* **GC Monitoring** - monitor garbage collection activity on the server
-  * Allows the user to relate GC activity to game server hangs, and easily see how long they are taking & how much memory is being free'd.
-  * Observe frequency/duration of young/old generation garbage collections to inform which GC tuning flags to use
+Built with the [GTNH buildscript](https://github.com/GTNewHorizons/GTNHGradle):
 
-### :zap: Server Health Reporting
+```
+./gradlew build        # mod jar in build/libs, runs the tests
+./gradlew runClient    # or runServer
+```
 
-spark can report a number of metrics summarising the servers overall health.
+Things worth knowing before changing code:
 
-These metrics include:
-
-* **TPS** - ticks per second, to a more accurate degree indicated by the /tps command
-* **Tick Durations** - how long each tick is taking (min, max and average)
-* **CPU Usage** - how much of the CPU is being used by the process, and by the overall system
-* **Memory Usage** - how much memory is being used by the process
-* **Disk Usage** - how much disk space is free/being used by the system
-
-As well as providing tick rate averages, spark can also **monitor individual ticks** - sending a report whenever a single tick's duration exceeds a certain threshold. This can be used to identify trends and the nature of performance issues, relative to other system or game events.
-
-For a comparison between spark, WarmRoast, Minecraft timings and other profiles, see this [page](https://spark.lucko.me/docs/misc/spark-vs-others) in the spark docs.
+- **Upload format**: `ViewerFormatCompatibilityTest` checks our `.proto` files and real payloads against a pinned copy
+  of the viewer's schema in `src/viewerProto/` (see the comment in `build.gradle.kts`). New fields on viewer messages
+  must use numbers from 1000 up. When the viewer changes, refresh that copy from
+  [lucko/spark-viewer](https://github.com/lucko/spark-viewer) and follow what the test reports.
+- **Upstream sync**: `src/main/java/me/lucko/spark/{api,common}` is upstream's `spark-api`/`spark-common` with a few
+  GTNH changes. Upstream commits can be applied with
+  `git format-patch -1 <sha> --stdout -- spark-common spark-api | git apply -p2 --3way` (with `upstream` pointing at lucko/spark).
+- **Shading**: dependencies are relocated under `me.lucko.spark.lib` exactly like upstream (`addon.gradle`). The bundled
+  async-profiler natives (`src/main/resources/spark-native`) are upstream's builds and rely on that relocation.
 
 ## License
 
-spark is free & open source. It is released under the terms of the GNU GPLv3 license. Please see [`LICENSE.txt`](LICENSE.txt) for more information. 
+spark is released under the GNU GPLv3, see [`LICENSE.txt`](LICENSE.txt).
+The API (`me.lucko.spark.api`) is released under the MIT license, see [`LICENSE-API.txt`](LICENSE-API.txt).
 
-The spark API submodule is released under the terms of the more permissive MIT license. Please see [`spark-api/LICENSE.txt`](spark-api/LICENSE.txt) for more information.
-
-spark is a fork of [WarmRoast](https://github.com/sk89q/WarmRoast), which was also [licensed using the GPLv3](https://github.com/sk89q/WarmRoast/blob/3fe5e5517b1c529d95cf9f43fd8420c66db0092a/src/main/java/com/sk89q/warmroast/WarmRoast.java#L1-L17).
+spark is made by [lucko](https://github.com/lucko) and contributors, and is itself a fork of
+[WarmRoast](https://github.com/sk89q/WarmRoast) by sk89q (also GPLv3).
