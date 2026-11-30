@@ -23,6 +23,7 @@ package me.lucko.spark.common.util;
 import me.lucko.spark.common.util.MethodDisambiguator.MethodDescription;
 import me.lucko.spark.common.util.classfinder.FallbackClassFinder;
 import me.lucko.spark.test.TestClass;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,6 +31,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class MethodDisambiguatorTest {
 
@@ -54,6 +56,22 @@ public class MethodDisambiguatorTest {
         MethodDescription method = DISAMBIGUATOR.disambiguate(TestClass.class.getName(), "test", line).orElse(null);
         assertNotNull(method);
         assertEquals(expectedDesc, method.toString());
+    }
+
+    @Test
+    public void testJdkClass() {
+        // JDK classes have the class file version of the running JVM
+        MethodDescription method = DISAMBIGUATOR.disambiguate("java.lang.Thread", "currentThread", -1).orElse(null);
+        assertNotNull(method);
+        assertEquals("currentThread()Ljava/lang/Thread;", method.toString());
+    }
+
+    @Test
+    public void testSealedJdkClass() {
+        assumeTrue(JavaVersion.getJavaVersion() >= 17);
+        MethodDescription method = DISAMBIGUATOR.disambiguate("java.lang.constant.ClassDesc", "ofDescriptor", -1).orElse(null);
+        assertNotNull(method);
+        assertEquals("ofDescriptor(Ljava/lang/String;)Ljava/lang/constant/ClassDesc;", method.toString());
     }
 
     @ParameterizedTest

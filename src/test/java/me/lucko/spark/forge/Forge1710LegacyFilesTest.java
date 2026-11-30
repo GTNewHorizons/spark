@@ -129,6 +129,8 @@ public class Forge1710LegacyFilesTest {
         write(config.resolve("config.json"), SPARK_CONFIG);
         Path spark = config.resolve("spark");
 
+        assumeOpenFilesBlockRenames(config);
+
         List<String> changes;
         try (FileInputStream held = new FileInputStream(config.resolve("config.json").toFile())) {
             changes = Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES);
@@ -235,6 +237,23 @@ public class Forge1710LegacyFilesTest {
 
     private static void assumeWindows() {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"), "FileInputStream blocks renames only on Windows");
+    }
+
+    // Some JVMs (JetBrains Runtime) open files with FILE_SHARE_DELETE, so an open file can still be renamed
+    private static void assumeOpenFilesBlockRenames(Path dir) throws Exception {
+        Path probe = dir.resolve("rename-probe");
+        Path renamed = dir.resolve("rename-probe-renamed");
+        write(probe, "");
+        boolean blocked;
+        try (FileInputStream held = new FileInputStream(probe.toFile())) {
+            Files.move(probe, renamed);
+            blocked = false;
+        } catch (IOException e) {
+            blocked = true;
+        }
+        Files.deleteIfExists(probe);
+        Files.deleteIfExists(renamed);
+        assumeTrue(blocked, "this JVM lets open files be renamed");
     }
 
     private static void write(Path file, String content) throws Exception {
