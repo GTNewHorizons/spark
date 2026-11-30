@@ -27,6 +27,7 @@ import me.lucko.spark.test.plugin.TestSparkPlugin;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -46,7 +47,7 @@ public class HeapDumpSummaryTest {
         HeapDumpSummary.Entry thisClassEntry = entries.stream().filter(entry -> entry.getType().equals(TestClass.class.getName())).findAny().orElse(null);
         assertNotNull(thisClassEntry);
         assertEquals(2, thisClassEntry.getInstances());
-        assertEquals(32, thisClassEntry.getBytes());
+        assertEquals(2 * instanceSize(), thisClassEntry.getBytes());
 
         SparkHeapProtos.HeapData proto;
         try (TestSparkPlugin plugin = new TestSparkPlugin(directory)) {
@@ -57,7 +58,21 @@ public class HeapDumpSummaryTest {
         SparkHeapProtos.HeapEntry protoEntry = proto.getEntriesList().stream().filter(entry -> entry.getType().equals(TestClass.class.getName())).findAny().orElse(null);
         assertNotNull(protoEntry);
         assertEquals(2, protoEntry.getInstances());
-        assertEquals(32, protoEntry.getSize());
+        assertEquals(2 * instanceSize(), protoEntry.getSize());
+    }
+
+    // TestClass has no fields, so an instance is just its header: 8 bytes with compact object headers
+    // (on by default in some Java 26+ builds), 16 otherwise.
+    private static long instanceSize() {
+        try {
+            com.sun.management.HotSpotDiagnosticMXBean bean = ManagementFactory.getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean.class);
+            if (Boolean.parseBoolean(bean.getVMOption("UseCompactObjectHeaders").getValue())) {
+                return 8;
+            }
+        } catch (IllegalArgumentException e) {
+            // no such option before Java 24
+        }
+        return 16;
     }
 
 }
