@@ -25,7 +25,6 @@ import org.jetbrains.annotations.VisibleForTesting;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -80,17 +79,6 @@ public class WorldStatisticsProvider {
                     .setName(ruleName)
                     .setDefaultValue(rule.getDefaultValue())
                     .putAllWorldValues(rule.getWorldValues())
-                    .build()
-            ));
-        }
-
-        Collection<WorldInfoProvider.DataPackInfo> dataPacks = this.provider.getDataPacks();
-        if (dataPacks != null) {
-            dataPacks.forEach(dataPack -> stats.addDataPacks(WorldStatistics.DataPack.newBuilder()
-                    .setName(dataPack.name())
-                    .setDescription(dataPack.description())
-                    .setSource(dataPack.source())
-                    .setBuiltin(dataPack.builtIn())
                     .build()
             ));
         }

@@ -42,11 +42,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
-    @Override
-    public Collection<DataPackInfo> pollDataPacks() {
-        return Collections.emptyList();
-    }
-
     protected void encodeGameRules(GameRulesResult result, GameRules rules, String worldName) {
         for (String rule : rules.getRules()) {
             if (rule == null) {
