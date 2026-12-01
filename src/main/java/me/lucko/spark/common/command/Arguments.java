@@ -26,6 +26,7 @@ import com.google.common.collect.SetMultimap;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -65,7 +66,7 @@ public class Arguments {
                     this.parsedArgs.put(flag, String.join(" ", value));
                 }
 
-                flag = matcher.group(1).toLowerCase();
+                flag = matcher.group(1).toLowerCase(Locale.ROOT);
                 value = new ArrayList<>();
             } else {
                 // part of a value

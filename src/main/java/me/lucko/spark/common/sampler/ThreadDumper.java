@@ -27,6 +27,7 @@ import java.lang.management.ThreadInfo;
 import java.lang.management.ThreadMXBean;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -146,9 +147,9 @@ public interface ThreadDumper {
         }
 
         public Specific(Set<String> names) {
-            this.threadNamesLowerCase = names.stream().map(String::toLowerCase).collect(Collectors.toSet());
+            this.threadNamesLowerCase = names.stream().map(name -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
             this.ids = new ThreadFinder().getThreads()
-                    .filter(t -> this.threadNamesLowerCase.contains(t.getName().toLowerCase()))
+                    .filter(t -> this.threadNamesLowerCase.contains(t.getName().toLowerCase(Locale.ROOT)))
                     .mapToLong(Thread::getId)
                     .toArray();
             Arrays.sort(this.ids);
@@ -166,7 +167,7 @@ public interface ThreadDumper {
         public Set<String> getThreadNames() {
             if (this.threadNamesLowerCase == null) {
                 this.threadNamesLowerCase = getThreads().stream()
-                        .map(t -> t.getName().toLowerCase())
+                        .map(t -> t.getName().toLowerCase(Locale.ROOT))
                         .collect(Collectors.toSet());
             }
             return this.threadNamesLowerCase;
@@ -177,7 +178,7 @@ public interface ThreadDumper {
             if (Arrays.binarySearch(this.ids, threadId) >= 0) {
                 return true;
             }
-            return getThreadNames().contains(threadName.toLowerCase());
+            return getThreadNames().contains(threadName.toLowerCase(Locale.ROOT));
         }
 
         @Override
