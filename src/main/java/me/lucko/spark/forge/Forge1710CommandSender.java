@@ -93,11 +93,19 @@ public class Forge1710CommandSender extends AbstractCommandSender<ICommandSender
         current.add(comp.children(newChildren));
     }
 
+    /** The message as Minecraft chat components, one per line (1.7.10 chat doesn't render newlines). */
+    static List<IChatComponent> toChatLines(Component message) {
+        List<IChatComponent> lines = new ArrayList<>();
+        for (Component line : splitOnNewline(message)) {
+            lines.add(IChatComponent.Serializer.func_150699_a(GsonComponentSerializer.colorDownsamplingGson().serialize(line)));
+        }
+        return lines;
+    }
+
     @Override
     public void sendMessage(Component message) {
-        for (Component line : splitOnNewline(message)) {
-            IChatComponent mcComponent = IChatComponent.Serializer.func_150699_a(GsonComponentSerializer.colorDownsamplingGson().serialize(line));
-            super.delegate.addChatMessage(mcComponent);
+        for (IChatComponent line : toChatLines(message)) {
+            super.delegate.addChatMessage(line);
         }
     }
 

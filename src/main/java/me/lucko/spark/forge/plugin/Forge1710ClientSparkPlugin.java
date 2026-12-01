@@ -21,6 +21,7 @@
 package me.lucko.spark.forge.plugin;
 
 import cpw.mods.fml.common.gameevent.TickEvent;
+import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 import me.lucko.spark.common.sampler.ThreadDumper;
@@ -49,10 +50,12 @@ public class Forge1710ClientSparkPlugin extends Forge1710SparkPlugin {
 
     private final Minecraft minecraft;
     private final ThreadDumper gameThreadDumper;
+    private final Forge1710ClientCommandSender sender;
 
     public Forge1710ClientSparkPlugin(Forge1710SparkMod mod, Minecraft minecraft) {
         super(mod);
         this.minecraft = minecraft;
+        this.sender = new Forge1710ClientCommandSender(minecraft);
         this.gameThreadDumper = new ThreadDumper.Specific(minecraft.field_152352_aC);
     }
 
@@ -67,8 +70,13 @@ public class Forge1710ClientSparkPlugin extends Forge1710SparkPlugin {
     }
 
     @Override
-    public Stream<Forge1710CommandSender> getCommandSenders() {
-        return Stream.of(new Forge1710CommandSender(this.minecraft.thePlayer, this));
+    protected CommandSender createSender(ICommandSender sender) {
+        return this.sender;
+    }
+
+    @Override
+    public Stream<Forge1710ClientCommandSender> getCommandSenders() {
+        return Stream.of(this.sender);
     }
 
     @Override

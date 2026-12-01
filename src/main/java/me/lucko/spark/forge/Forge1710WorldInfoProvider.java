@@ -164,7 +164,10 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
 
         @Override
         public GameRulesResult pollGameRules() {
-            WorldClient world = Minecraft.getMinecraft().theWorld;
+            WorldClient world = this.client.theWorld;
+            if (world == null) {
+                return null;
+            }
 
             GameRulesResult data = new GameRulesResult();
 
