@@ -37,12 +37,16 @@ import me.lucko.spark.common.monitor.tick.TickStatistics;
 import me.lucko.spark.common.util.ImmutableDoubleAverageInfo;
 import me.lucko.spark.common.util.SparkPlaceholder;
 import me.lucko.spark.common.util.TimeUtil;
+import me.lucko.spark.common.util.log.SparkStaticLogger;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 
 import static me.lucko.spark.api.statistic.StatisticWindow.CpuUsage;
 import static me.lucko.spark.api.statistic.StatisticWindow.MemoryAllocation;
@@ -52,6 +56,8 @@ import static me.lucko.spark.api.statistic.StatisticWindow.TicksPerSecond;
 
 public class SparkApi implements Spark {
     private static final Method SINGLETON_SET_METHOD;
+    /** Registered instances, newest last: in single player the integrated server's comes and goes over the client's */
+    private static final List<Spark> REGISTERED = new ArrayList<>();
 
     static {
         try {
@@ -242,19 +248,22 @@ public class SparkApi implements Spark {
         };
     }
 
-    public static void register(Spark spark) {
+    public static synchronized void register(Spark spark) {
+        REGISTERED.add(spark);
+        setProvider(spark);
+    }
+
+    /** Unregisters this instance; an older one still registered (the client's, in single player) takes over. */
+    public static synchronized void unregister(Spark spark) {
+        REGISTERED.remove(spark);
+        setProvider(REGISTERED.isEmpty() ? null : REGISTERED.get(REGISTERED.size() - 1));
+    }
+
+    private static void setProvider(Spark spark) {
         try {
             SINGLETON_SET_METHOD.invoke(null, spark);
         } catch (ReflectiveOperationException e) {
-            e.printStackTrace();
-        }
-    }
-
-    public static void unregister() {
-        try {
-            SINGLETON_SET_METHOD.invoke(null, new Object[]{null});
-        } catch (ReflectiveOperationException e) {
-            e.printStackTrace();
+            SparkStaticLogger.log(Level.WARNING, "Could not set the spark API instance", e);
         }
     }
 }

@@ -94,6 +94,7 @@ public class SparkPlatform {
     private final AtomicBoolean enabled = new AtomicBoolean(false);
     private Map<String, GarbageCollectorStatistics> startupGcStatistics = ImmutableMap.of();
     private long serverNormalOperationStartTime;
+    private SparkApi api;
 
     public SparkPlatform(SparkPlugin plugin) {
         this.plugin = plugin;
@@ -171,9 +172,9 @@ public class SparkPlatform {
             this.serverNormalOperationStartTime = TimeUtil.monotonicCurrentTimeMillis();
         });
 
-        SparkApi api = new SparkApi(this);
-        this.plugin.registerApi(api);
-        SparkApi.register(api);
+        this.api = new SparkApi(this);
+        this.plugin.registerApi(this.api);
+        SparkApi.register(this.api);
 
         this.backgroundSamplerManager.initialise();
     }
@@ -197,7 +198,9 @@ public class SparkPlatform {
 
         this.samplerContainer.close();
 
-        SparkApi.unregister();
+        if (this.api != null) {
+            SparkApi.unregister(this.api);
+        }
 
         this.temporaryFiles.deleteTemporaryFiles();
     }
