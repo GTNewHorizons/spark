@@ -190,6 +190,8 @@ public class SparkPlatform {
         }
         this.worldMetricsCollector.close();
 
+        // before stopping the active sampler, so a restart can't slip in after it
+        this.backgroundSamplerManager.close();
         this.samplerContainer.close();
 
         if (this.api != null) {

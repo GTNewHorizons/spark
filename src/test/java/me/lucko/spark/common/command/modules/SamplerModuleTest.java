@@ -69,4 +69,18 @@ public class SamplerModuleTest {
             assertNull(platform.getSamplerContainer().getActiveSampler());
         }
     }
+
+    @Test
+    public void testBackgroundProfilerDoesNotRestartAfterDisable(@TempDir Path directory) {
+        ImmutableMap<String, String> config = ImmutableMap.of("backgroundProfiler", "true", "backgroundProfilerEngine", "java");
+        SparkPlatform platform;
+        try (TestSparkPlugin plugin = new TestSparkPlugin(directory, config)) {
+            platform = plugin.platform();
+            assertNotNull(platform.getSamplerContainer().getActiveSampler());
+        }
+
+        // e.g. a timed profile whose upload finishes after the world was left
+        assertFalse(platform.getBackgroundSamplerManager().restartBackgroundSampler());
+        assertNull(platform.getSamplerContainer().getActiveSampler());
+    }
 }

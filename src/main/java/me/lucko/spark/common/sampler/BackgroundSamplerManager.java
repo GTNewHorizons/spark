@@ -40,6 +40,7 @@ public class BackgroundSamplerManager {
     private final SparkPlatform platform;
     private final Configuration configuration;
     private final boolean enabled;
+    private boolean closed = false; // guarded by this
 
     public BackgroundSamplerManager(SparkPlatform platform, Configuration configuration) {
         this.platform = platform;
@@ -98,8 +99,8 @@ public class BackgroundSamplerManager {
      *
      * @return true if it was restarted
      */
-    public boolean restartBackgroundSampler() {
-        if (!this.enabled || this.platform.getSamplerContainer().getActiveSampler() != null) {
+    public synchronized boolean restartBackgroundSampler() {
+        if (!this.enabled || this.closed || this.platform.getSamplerContainer().getActiveSampler() != null) {
             return false;
         }
         try {
@@ -109,6 +110,13 @@ public class BackgroundSamplerManager {
             this.platform.getPlugin().log(Level.WARNING, "Failed to restart the background profiler.", e);
             return false;
         }
+    }
+
+    /**
+     * Stops restarts once the platform shuts down. Uploads that finish later would otherwise start a profiler nothing stops.
+     */
+    public synchronized void close() {
+        this.closed = true;
     }
 
     private void startSampler() {
