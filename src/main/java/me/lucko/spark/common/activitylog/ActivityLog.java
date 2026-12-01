@@ -34,14 +34,29 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 
 public class ActivityLog {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final JsonParser PARSER = new JsonParser();
+    private static final Map<Path, ActivityLog> SHARED = new HashMap<>();
+
+    /**
+     * The loaded log for this file, shared by every spark platform in the JVM. In single player the client and
+     * the integrated server use the same file: separate copies would each save over the other's entries.
+     */
+    public static synchronized ActivityLog shared(Path file) {
+        return SHARED.computeIfAbsent(file.toAbsolutePath().normalize(), path -> {
+            ActivityLog log = new ActivityLog(path);
+            log.load();
+            return log;
+        });
+    }
 
     private final Path file;
 

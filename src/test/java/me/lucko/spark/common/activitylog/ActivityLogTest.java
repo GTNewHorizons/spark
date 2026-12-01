@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ActivityLogTest {
@@ -64,6 +65,24 @@ public class ActivityLogTest {
         try (Stream<Path> files = Files.list(tempDir)) {
             assertEquals(Collections.singletonList(tempDir.resolve("activity-log.json")), files.collect(Collectors.toList()));
         }
+    }
+
+    @Test
+    public void testSharedLogKeepsEveryPlatformsEntries(@TempDir Path tempDir) {
+        long time = System.currentTimeMillis();
+        Path file = tempDir.resolve("spark").resolve("activity.json");
+
+        // client and integrated server
+        ActivityLog client = ActivityLog.shared(file);
+        ActivityLog server = ActivityLog.shared(tempDir.resolve("spark").resolve("..").resolve("spark").resolve("activity.json"));
+        assertSame(client, server);
+
+        client.addToLog(Activity.urlActivity(USER, time, "Profiler", "https://spark.lucko.me/client"));
+        server.addToLog(Activity.urlActivity(USER, time, "Health report", "https://spark.lucko.me/server"));
+
+        ActivityLog reloaded = new ActivityLog(file);
+        reloaded.load();
+        assertEquals(2, reloaded.getLog().size());
     }
 
     @ParameterizedTest

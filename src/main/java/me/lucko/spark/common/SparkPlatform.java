@@ -118,8 +118,7 @@ public class SparkPlatform {
         //this.bytesocksClient = BytesocksClient.create(bytesocksHost, "spark-plugin");
         this.trustedKeyStore = new TrustedKeyStore(this.configuration);
 
-        this.activityLog = new ActivityLog(plugin.getPluginDirectory().resolve("activity.json"));
-        this.activityLog.load();
+        this.activityLog = ActivityLog.shared(plugin.getPluginDirectory().resolve("activity.json"));
 
         this.metrics = new Metrics();
         this.samplerContainer = new SamplerContainer();
