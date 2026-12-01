@@ -132,9 +132,6 @@ public class AsyncProfilerAccess {
             if (this.setupException instanceof UnsupportedSystemException) {
                 platform.getPlugin().log(Level.INFO, "The async-profiler engine is not supported for your os/arch (" +
                         this.setupException.getMessage() + "), so the built-in Java engine will be used instead.");
-            } else if (this.setupException instanceof UnsupportedJvmException) {
-                platform.getPlugin().log(Level.INFO, "The async-profiler engine is not supported for your JVM (" +
-                        this.setupException.getMessage() + "), so the built-in Java engine will be used instead.");
             } else if (this.setupException instanceof NativeLoadingException && this.setupException.getCause().getMessage().contains("libstdc++")) {
                 platform.getPlugin().log(Level.WARNING, "Unable to initialise the async-profiler engine because libstdc++ is not installed.");
                 platform.getPlugin().log(Level.WARNING, "Please see here for more information: https://spark.lucko.me/docs/misc/Using-async-profiler#install-libstdc");
@@ -176,7 +173,6 @@ public class AsyncProfilerAccess {
         // check compatibility
         String os = System.getProperty("os.name").toLowerCase(Locale.ROOT).replace(" ", "");
         String arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
-        String jvm = System.getProperty("java.vm.name");
 
         Table<String, String, String> supported = ImmutableTable.<String, String, String>builder()
                 .put("linux", "amd64", "linux/amd64")
@@ -259,12 +255,6 @@ public class AsyncProfilerAccess {
     private static final class UnsupportedSystemException extends UnsupportedOperationException {
         public UnsupportedSystemException(String os, String arch) {
             super(os + '/' + arch);
-        }
-    }
-
-    private static final class UnsupportedJvmException extends UnsupportedOperationException {
-        public UnsupportedJvmException(String jvm) {
-            super(jvm);
         }
     }
 
