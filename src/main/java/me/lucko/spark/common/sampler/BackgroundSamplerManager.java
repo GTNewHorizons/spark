@@ -93,12 +93,22 @@ public class BackgroundSamplerManager {
         }
     }
 
+    /**
+     * Starts the background profiler again after another profiler ended, unless one is already running.
+     *
+     * @return true if it was restarted
+     */
     public boolean restartBackgroundSampler() {
-        if (this.enabled) {
+        if (!this.enabled || this.platform.getSamplerContainer().getActiveSampler() != null) {
+            return false;
+        }
+        try {
             startSampler();
             return true;
+        } catch (Exception e) {
+            this.platform.getPlugin().log(Level.WARNING, "Failed to restart the background profiler.", e);
+            return false;
         }
-        return false;
     }
 
     private void startSampler() {
@@ -120,7 +130,12 @@ public class BackgroundSamplerManager {
               .forceJavaSampler(forceJavaEngine)
               .start(this.platform);
 
-        this.platform.getSamplerContainer().setActiveSampler(sampler);
+        try {
+            this.platform.getSamplerContainer().setActiveSampler(sampler);
+        } catch (IllegalStateException e) {
+            sampler.stop(true); // another profiler started meanwhile: don't leave this one running unseen
+            throw e;
+        }
     }
 
 }

@@ -299,8 +299,11 @@ public class SamplerModule implements CommandModule {
             Sampler.ExportProps exportProps = getExportProps(platform, resp, arguments);
             boolean saveToFile = arguments.boolFlag("save-to-file");
             future.thenAcceptAsync(s -> {
+                // also done by the callback above, but that may run later: unset first so the restart below can happen
+                platform.getSamplerContainer().unsetActiveSampler(s);
                 resp.broadcastPrefixed(text("The active profiler has completed! Uploading results..."));
                 handleUpload(platform, resp, s, exportProps, saveToFile);
+                restartBackgroundSampler(platform, resp);
             });
         }
     }
@@ -393,6 +396,11 @@ public class SamplerModule implements CommandModule {
         } else {
             platform.getSamplerContainer().stopActiveSampler(true);
             resp.broadcastPrefixed(text("Profiler has been cancelled.", GOLD));
+
+            // cancelling the background profiler itself is how it's turned off until the next restart
+            if (!sampler.isRunningInBackground()) {
+                restartBackgroundSampler(platform, resp);
+            }
         }
     }
 
@@ -415,14 +423,18 @@ public class SamplerModule implements CommandModule {
             Sampler.ExportProps exportProps = getExportProps(platform, resp, arguments);
             handleUpload(platform, resp, sampler, exportProps, saveToFile);
 
-            // if the previous sampler was running in the background, create a new one
-            if (platform.getBackgroundSamplerManager().restartBackgroundSampler()) {
-                resp.broadcastPrefixed(text()
-                        .append(text("Restarted the background profiler. "))
-                        .append(text("(If you don't want this to happen, run: /" + platform.getPlugin().getCommandName() + " profiler cancel)", DARK_GRAY))
-                        .build()
-                );
-            }
+            restartBackgroundSampler(platform, resp);
+        }
+    }
+
+    /** The background profiler stops while another profiler runs: start it again once that one is done. */
+    private static void restartBackgroundSampler(SparkPlatform platform, CommandResponseHandler resp) {
+        if (platform.getBackgroundSamplerManager().restartBackgroundSampler()) {
+            resp.broadcastPrefixed(text()
+                    .append(text("Restarted the background profiler. "))
+                    .append(text("(If you don't want this to happen, run: /" + platform.getPlugin().getCommandName() + " profiler cancel)", DARK_GRAY))
+                    .build()
+            );
         }
     }
 
