@@ -158,7 +158,7 @@ public class FileConfiguration implements Configuration {
     public void setStringList(String path, List<String> value) {
         JsonArray array = new JsonArray();
         for (String str : value) {
-            array.add(str);
+            array.add(new JsonPrimitive(str)); // JsonArray.add(String) needs Gson 2.4, 1.7.10 on Java 8 has 2.2.4
         }
         this.root.add(path, array);
     }
