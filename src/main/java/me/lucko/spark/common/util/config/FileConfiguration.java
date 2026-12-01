@@ -25,10 +25,13 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import me.lucko.spark.common.util.AtomicFiles;
+import me.lucko.spark.common.util.log.SparkStaticLogger;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,12 +39,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.logging.Level;
 
 public class FileConfiguration implements Configuration {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private final Path file;
     private JsonObject root;
+    /** The file exists but couldn't be read: run on defaults and never overwrite it, so the user can fix it */
+    private boolean unreadable;
 
     public FileConfiguration(Path file) {
         this.file = file;
@@ -51,11 +57,18 @@ public class FileConfiguration implements Configuration {
     @Override
     public void load() {
         JsonObject root = null;
+        boolean unreadable = false;
         if (Files.exists(this.file)) {
             try (BufferedReader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
-                root = GSON.fromJson(reader, JsonObject.class);
-            } catch (IOException e) {
-                e.printStackTrace();
+                JsonElement element = new JsonParser().parse(reader);
+                if (element.isJsonObject()) {
+                    root = element.getAsJsonObject();
+                } else if (!element.isJsonNull()) { // an empty file is fine
+                    throw new JsonParseException("expected a JSON object");
+                }
+            } catch (IOException | JsonParseException e) {
+                unreadable = true;
+                SparkStaticLogger.log(Level.WARNING, "Could not read " + this.file + ", using default settings until it is fixed: " + e);
             }
         }
         if (root == null) {
@@ -63,20 +76,18 @@ public class FileConfiguration implements Configuration {
             root.addProperty("_header", "spark configuration file - https://spark.lucko.me/docs/Configuration");
         }
         this.root = root;
+        this.unreadable = unreadable;
     }
 
     @Override
     public void save() {
-        try {
-            Files.createDirectories(this.file.getParent());
-        } catch (IOException e) {
-            // ignore
+        if (this.unreadable) {
+            return;
         }
-
-        try (BufferedWriter writer = Files.newBufferedWriter(this.file, StandardCharsets.UTF_8)) {
-            GSON.toJson(this.root, writer);
+        try {
+            AtomicFiles.write(this.file, GSON.toJson(this.root));
         } catch (IOException e) {
-            e.printStackTrace();
+            SparkStaticLogger.log(Level.WARNING, "Could not save " + this.file, e);
         }
     }
 
