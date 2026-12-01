@@ -86,7 +86,7 @@ public class SparkPlatform {
     private final BackgroundSamplerManager backgroundSamplerManager;
     private final TickHook tickHook;
     private final TickReporter tickReporter;
-    private final TickStatistics tickStatistics;
+    private final SparkTickStatistics tickStatistics;
     private final PingStatistics pingStatistics;
     private final PlatformStatisticsProvider statisticsProvider;
     private final WorldMetricsCollector worldMetricsCollector;
@@ -94,6 +94,7 @@ public class SparkPlatform {
     private final AtomicBoolean enabled = new AtomicBoolean(false);
     private Map<String, GarbageCollectorStatistics> startupGcStatistics = ImmutableMap.of();
     private long serverNormalOperationStartTime;
+    private SparkApi api;
 
     public SparkPlatform(SparkPlugin plugin) {
         this.plugin = plugin;
@@ -115,23 +116,17 @@ public class SparkPlatform {
 
         this.bytebinClient = new BytebinClient(bytebinUrl, "spark-plugin");
         this.bytesocksClient = LegacyBytesocksClientFactory.newClient(bytesocksHost, "spark-plugin");
-        //this.bytesocksClient = BytesocksClient.create(bytesocksHost, "spark-plugin");
         this.trustedKeyStore = new TrustedKeyStore(this.configuration);
 
-        this.activityLog = new ActivityLog(plugin.getPluginDirectory().resolve("activity.json"));
-        this.activityLog.load();
+        this.activityLog = ActivityLog.shared(plugin.getPluginDirectory().resolve("activity.json"));
 
         this.metrics = new Metrics();
         this.samplerContainer = new SamplerContainer();
         this.backgroundSamplerManager = new BackgroundSamplerManager(this, this.configuration);
 
-        TickStatistics tickStatistics = plugin.createTickStatistics(this.metrics);
         this.tickHook = plugin.createTickHook();
         this.tickReporter = plugin.createTickReporter();
-        if (tickStatistics == null && (this.tickHook != null || this.tickReporter != null)) {
-            tickStatistics = new SparkTickStatistics(this.metrics);
-        }
-        this.tickStatistics = tickStatistics;
+        this.tickStatistics = this.tickHook != null || this.tickReporter != null ? new SparkTickStatistics(this.metrics) : null;
 
         PlayerPingProvider pingProvider = plugin.createPlayerPingProvider();
         this.pingStatistics = pingProvider != null ? new PingStatistics(pingProvider, this.metrics) : null;
@@ -147,12 +142,12 @@ public class SparkPlatform {
             throw new RuntimeException("Platform has already been enabled!");
         }
 
-        if (this.tickHook != null && this.tickStatistics instanceof SparkTickStatistics) {
-            this.tickHook.addCallback((TickHook.Callback) this.tickStatistics);
+        if (this.tickHook != null) {
+            this.tickHook.addCallback(this.tickStatistics);
             this.tickHook.start();
         }
-        if (this.tickReporter != null&& this.tickStatistics instanceof SparkTickStatistics) {
-            this.tickReporter.addCallback((TickReporter.Callback) this.tickStatistics);
+        if (this.tickReporter != null) {
+            this.tickReporter.addCallback(this.tickStatistics);
             this.tickReporter.start();
         }
         if (this.pingStatistics != null) {
@@ -172,9 +167,8 @@ public class SparkPlatform {
             this.serverNormalOperationStartTime = TimeUtil.monotonicCurrentTimeMillis();
         });
 
-        SparkApi api = new SparkApi(this);
-        this.plugin.registerApi(api);
-        SparkApi.register(api);
+        this.api = new SparkApi(this);
+        SparkApi.register(this.api);
 
         this.backgroundSamplerManager.initialise();
     }
@@ -196,9 +190,13 @@ public class SparkPlatform {
         }
         this.worldMetricsCollector.close();
 
+        // before stopping the active sampler, so a restart can't slip in after it
+        this.backgroundSamplerManager.close();
         this.samplerContainer.close();
 
-        SparkApi.unregister();
+        if (this.api != null) {
+            SparkApi.unregister(this.api);
+        }
 
         this.temporaryFiles.deleteTemporaryFiles();
     }

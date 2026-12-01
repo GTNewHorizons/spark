@@ -18,33 +18,29 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-package me.lucko.spark.common.platform.serverconfig;
+package me.lucko.spark.common.api;
 
-import com.google.common.collect.ImmutableMap;
+import me.lucko.spark.api.SparkProvider;
 import org.junit.jupiter.api.Test;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.StringReader;
-import java.util.Map;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
-public class PropertiesConfigParserTest {
+public class SparkApiTest {
 
     @Test
-    public void testParse() throws IOException {
-        String properties =
-                "hello=world\n" +
-                "a.b.c=1\n" +
-                "foo=true\n";
+    public void testIntegratedServerStopKeepsClientApi() {
+        SparkApi client = new SparkApi(null);
+        SparkApi server = new SparkApi(null);
 
-        Map<String, Object> parse = PropertiesConfigParser.INSTANCE.parse(new BufferedReader(new StringReader(properties)));
-        assertEquals(ImmutableMap.of(
-                "hello", "world",
-                "a.b.c", 1L,
-                "foo", true
-        ), parse);
+        SparkApi.register(client);
+        SparkApi.register(server);
+        assertSame(server, SparkProvider.get());
+
+        SparkApi.unregister(server);
+        assertSame(client, SparkProvider.get());
+
+        SparkApi.unregister(client);
+        assertThrows(IllegalStateException.class, SparkProvider::get);
     }
-
 }

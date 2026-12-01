@@ -21,13 +21,13 @@
 package me.lucko.spark.common.sampler.java;
 
 import me.lucko.spark.common.sampler.ThreadGrouper;
+import me.lucko.spark.common.sampler.ThreadSample;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.common.sampler.window.WindowStatisticsCollector;
 import me.lucko.spark.common.tick.TickHook;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
-import java.lang.management.ThreadInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -89,7 +89,7 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
     }
 
     @Override
-    public void insertData(ThreadInfo threadInfo, int window) {
+    public void insertData(ThreadSample threadInfo, int window) {
         synchronized (this.mutex) {
             int tick = this.tickHook.getCurrentTick();
             if (this.currentTick != tick || this.currentData == null) {
@@ -132,7 +132,7 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
     }
 
     private final class TickList implements Runnable {
-        private final List<ThreadInfo> list;
+        private final List<ThreadSample> list;
         private final int window;
 
         TickList(int expectedSize, int window) {
@@ -142,12 +142,12 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
 
         @Override
         public void run() {
-            for (ThreadInfo data : this.list) {
+            for (ThreadSample data : this.list) {
                 writeData(data, this.window);
             }
         }
 
-        public List<ThreadInfo> getList() {
+        public List<ThreadSample> getList() {
             return this.list;
         }
 
@@ -161,7 +161,7 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
             return 0;
         }
 
-        public void addData(ThreadInfo data) {
+        public void addData(ThreadSample data) {
             this.list.add(data);
         }
     }

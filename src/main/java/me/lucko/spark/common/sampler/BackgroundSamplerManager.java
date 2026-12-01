@@ -40,6 +40,7 @@ public class BackgroundSamplerManager {
     private final SparkPlatform platform;
     private final Configuration configuration;
     private final boolean enabled;
+    private boolean closed = false; // guarded by this
 
     public BackgroundSamplerManager(SparkPlatform platform, Configuration configuration) {
         this.platform = platform;
@@ -89,16 +90,33 @@ public class BackgroundSamplerManager {
             }
 
         } catch (Throwable e) {
-            this.platform.getPlugin().log(Level.WARNING, "Failed to start background profiler.");
+            this.platform.getPlugin().log(Level.WARNING, "Failed to start background profiler.", e);
         }
     }
 
-    public boolean restartBackgroundSampler() {
-        if (this.enabled) {
+    /**
+     * Starts the background profiler again after another profiler ended, unless one is already running.
+     *
+     * @return true if it was restarted
+     */
+    public synchronized boolean restartBackgroundSampler() {
+        if (!this.enabled || this.closed || this.platform.getSamplerContainer().getActiveSampler() != null) {
+            return false;
+        }
+        try {
             startSampler();
             return true;
+        } catch (Exception e) {
+            this.platform.getPlugin().log(Level.WARNING, "Failed to restart the background profiler.", e);
+            return false;
         }
-        return false;
+    }
+
+    /**
+     * Stops restarts once the platform shuts down. Uploads that finish later would otherwise start a profiler nothing stops.
+     */
+    public synchronized void close() {
+        this.closed = true;
     }
 
     private void startSampler() {
@@ -120,7 +138,12 @@ public class BackgroundSamplerManager {
               .forceJavaSampler(forceJavaEngine)
               .start(this.platform);
 
-        this.platform.getSamplerContainer().setActiveSampler(sampler);
+        try {
+            this.platform.getSamplerContainer().setActiveSampler(sampler);
+        } catch (IllegalStateException e) {
+            sampler.stop(true); // another profiler started meanwhile: don't leave this one running unseen
+            throw e;
+        }
     }
 
 }

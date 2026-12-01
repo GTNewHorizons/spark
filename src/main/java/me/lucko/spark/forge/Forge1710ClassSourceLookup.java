@@ -32,6 +32,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.lang.annotation.Annotation;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
@@ -64,6 +67,7 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
     private static final String[] BUILTIN_PACKAGES = {"net.minecraft.", "net.minecraftforge.", "cpw.mods.fml."};
     private static final Pattern JAR_VERSION = Pattern.compile("[-_ +]+v?\\d.*$");
     private static final String MIXIN_MERGED = "org.spongepowered.asm.mixin.transformer.meta.MixinMerged";
+    private static final String MIXIN_CLASS_INFO = "org.spongepowered.asm.mixin.transformer.ClassInfo";
 
     private final ClassFinder classFinder;
     private final Map<File, List<ModEntry>> modsBySource = new HashMap<>();
@@ -71,6 +75,8 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
     private final Map<String, File> canonical = new ConcurrentHashMap<>();
     private final Map<String, MergedMethods> mergedMethods = new HashMap<>();
     private final Map<String, Optional<String>> mixinSources = new HashMap<>();
+    /** Mixin's ClassInfo.fromCache(String), or null without Mixin (and so without merged methods) */
+    private final MethodHandle mixinClassInfo = findMixinClassInfo();
 
     public Forge1710ClassSourceLookup(ClassFinder classFinder) {
         this(classFinder, Loader.instance().getActiveModList(), Loader.instance().getConfigDir());
@@ -103,7 +109,7 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
 
     @Override
     public boolean supportsIdentifyingMethodCalls() {
-        return this.classFinder != null;
+        return this.classFinder != null && this.mixinClassInfo != null;
     }
 
     @Override
@@ -123,7 +129,7 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
         }
         MergedMethods merged = this.mergedMethods.get(className);
         if (merged == null) {
-            Class<?> clazz = this.classFinder.findClass(className);
+            Class<?> clazz = processedByMixin(className) ? this.classFinder.findClass(className) : null;
             merged = clazz == null ? MergedMethods.NONE : MergedMethods.of(clazz);
             this.mergedMethods.put(className, merged);
         }
@@ -160,6 +166,32 @@ public class Forge1710ClassSourceLookup implements ClassSourceLookup {
             return stripped.isEmpty() ? fileName : stripped;
         }
         return null;
+    }
+
+    /**
+     * Whether Mixin has a ClassInfo for this class, which it creates for every class it applies mixins to. Only those
+     * are worth reflecting on: getDeclaredMethods loads every class named in the method signatures, so doing it for
+     * every profiled class (JDK ones included) loaded a lot of classes on the upload thread.
+     *
+     * <p>Mixin's cache is a plain HashMap filled on whichever thread loads a class, so a lookup racing a class load
+     * can miss: that class then goes unattributed in this export.</p>
+     */
+    private boolean processedByMixin(String className) {
+        try {
+            return this.mixinClassInfo.invoke(className) != null;
+        } catch (Throwable t) {
+            return true; // can't tell: look at the class itself
+        }
+    }
+
+    private static MethodHandle findMixinClassInfo() {
+        try {
+            // Mixin is excluded from the launch class loader's transforms, so this finds the copy Mixin itself uses
+            Class<?> classInfo = Class.forName(MIXIN_CLASS_INFO, false, Forge1710ClassSourceLookup.class.getClassLoader());
+            return MethodHandles.publicLookup().findStatic(classInfo, "fromCache", MethodType.methodType(classInfo, String.class));
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return null;
+        }
     }
 
     /** One jar can hold several mods (GT5-Unofficial): pick the one whose main class package fits best. */

@@ -21,12 +21,12 @@
 package me.lucko.spark.common.sampler.java;
 
 import me.lucko.spark.common.sampler.ThreadGrouper;
+import me.lucko.spark.common.sampler.ThreadSample;
 import me.lucko.spark.common.sampler.aggregator.AbstractDataAggregator;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
 import me.lucko.spark.common.sampler.node.StackTraceNode;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 
-import java.lang.management.ThreadInfo;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -58,9 +58,9 @@ public abstract class JavaDataAggregator extends AbstractDataAggregator {
      * @param threadInfo the thread info
      * @param window the window
      */
-    public abstract void insertData(ThreadInfo threadInfo, int window);
+    public abstract void insertData(ThreadSample threadInfo, int window);
 
-    protected void writeData(ThreadInfo threadInfo, int window) {
+    protected void writeData(ThreadSample threadInfo, int window) {
         if (this.ignoreSleeping && isSleeping(threadInfo)) {
             return;
         }
@@ -73,7 +73,7 @@ public abstract class JavaDataAggregator extends AbstractDataAggregator {
         }
     }
 
-    static boolean isSleeping(ThreadInfo thread) {
+    static boolean isSleeping(ThreadSample thread) {
         if (thread.getThreadState() == Thread.State.WAITING || thread.getThreadState() == Thread.State.TIMED_WAITING) {
             return true;
         }

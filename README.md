@@ -21,15 +21,32 @@ so profiles, heap summaries and health reports read there exactly like upstream 
 
 ### GTNH-specific changes
 
+What reports show:
+
 - **Mod attribution**: every class in a profile is mapped to the mod it came from, using the jar it was loaded from.
   Jars holding several mods (GT5-Unofficial) are split by package, and coremods without a mod container are named
   after their jar. Methods merged into vanilla or other mods' classes by a mixin are credited to the mixin's mod.
 - **Mod list**: reports include the loaded mods. Minecraft, FML, Forge and MCP are flagged built-in, so the viewer
   hides them by default.
 - **World stats** include tile entity counts.
-- Slow `/spark` commands only start logging "might be stuck" warnings after 30 seconds.
+
+How it behaves:
+
+- **Mod id** is `sparkNH` (upstream: `spark`). Commands, permissions and the `config/spark/` folder are unchanged.
+  Worlds last opened with the old id log "saved with mod spark which appears to be missing" once; it's harmless.
 - `/spark health` prints in chat as before; the live dashboard needs `/spark health dashboard` and can be closed with
   `/spark health stop` (upstream opens it on bare `/spark health`).
+- The background profiler starts again when any profiler you started ends: stopped, timed out or cancelled
+  (upstream: only after `profiler stop`). Cancelling the background profiler itself still turns it off.
+- `/sparkc`: a timed profile that ends after you left the world still uploads. Its link goes to the game log and to
+  the chat history you see when you join a world again.
+- In single player, `/spark` and `/sparkc` share one activity log instead of overwriting each other's entries.
+- Viewers trusted with `/spark profiler trust-viewer` stay trusted after a restart.
+- **Lighter Java engine on Java 21+**: sampling the server thread (the background profiler, and profiles without
+  `--thread`) no longer stops every thread in the game 100 times a second, and each sample is about 4x cheaper.
+  These profiles leave out the JVM's hidden frames, like the generated lambda classes.
+- Slow `/spark` commands only start logging "might be stuck" warnings after 30 seconds.
+- Runs on Java 8 as well as modern Java (GTNH's lwjgl3ify setup).
 
 ## Commands
 
@@ -56,14 +73,21 @@ heap dumps and profiles saved with `--save-to-file`. On startup, `config.json` a
 `config/` by older versions are moved there, and the old `config/tmp` folders are cleared of spark's files. Heap dumps
 and saved profiles from older versions stay where they are.
 
+If `config.json` can't be read (a typo, say), spark logs a warning and uses default settings, and leaves the file
+alone so you can fix it. An unreadable activity log is started over. Both files are saved in a way that a crash
+can't leave them half-written.
+
 ## Development
 
 Built with the [GTNH buildscript](https://github.com/GTNewHorizons/GTNHGradle):
 
 ```
-./gradlew build        # mod jar in build/libs, runs the tests
-./gradlew runClient    # or runServer
+./gradlew build          # mod jar in build/libs, runs the tests
+./gradlew runClient      # or runServer: Java 8
+./gradlew runClient25    # or runServer25: Java 25 with lwjgl3ify and Hodgepodge, like GTNH on modern Java
 ```
+
+On Windows, both run the Java engine: async-profiler only works on Linux and macOS.
 
 Things worth knowing before changing code:
 
@@ -71,11 +95,26 @@ Things worth knowing before changing code:
   of the viewer's schema in `src/viewerProto/` (see the comment in `build.gradle.kts`). New fields on viewer messages
   must use numbers from 1000 up. When the viewer changes, refresh that copy from
   [lucko/spark-viewer](https://github.com/lucko/spark-viewer) and follow what the test reports.
-- **Upstream sync**: `src/main/java/me/lucko/spark/{api,common}` is upstream's `spark-api`/`spark-common` with a few
-  GTNH changes. Upstream commits can be applied with
+- **Data version**: reports carry `PlatformMetadata.sparknh_data_version` (field 1000) next to upstream's
+  `spark_data_version`, which stays upstream's value. Readers check it to know what sparkNH-only data to expect:
+  0 or missing means upstream data only. When a release adds or changes fields, raise `SPARKNH_DATA_VERSION` in
+  `SparkMetadata` and note what the new value adds in the comment on the field in `spark.proto`.
+- **Upstream sync**: `src/main/java/me/lucko/spark/{api,common}` is upstream's `spark-api`/`spark-common` with GTNH
+  changes. Upstream commits can be applied with
   `git format-patch -1 <sha> --stdout -- spark-common spark-api | git apply -p2 --3way` (with `upstream` pointing at lucko/spark).
-- **Shading**: dependencies are relocated under `me.lucko.spark.lib` exactly like upstream (`addon.gradle`). The bundled
-  async-profiler natives (`src/main/resources/spark-native`) are upstream's builds and rely on that relocation.
+  Code that only other platforms used is gone (server config export, data packs, extra platform metadata), so
+  upstream changes to it can be skipped.
+- **Shading**: every bundled library is relocated under `me.lucko.spark.lib` (`addon.gradle`), so the jar only holds
+  `me/lucko/spark` classes. The bundled async-profiler natives (`src/main/resources/spark-native`) are upstream's
+  builds and rely on the same relocation as upstream.
+- **Protobuf**: we use the full `protobuf-java` runtime with standard generated classes, where upstream uses
+  `protobuf-javalite`. The lite runtime needs `sun.misc.Unsafe`: Java 24+ prints a warning for it, and a later Java
+  will block it by default, which would stop spark from building reports. The upload format is the same either way.
+  Keep `protoc` (`build.gradle.kts`) and `protobuf-java` (`dependencies.gradle`) on the same version.
+- **Old Gson at runtime**: we compile against Gson 2.7, but 1.7.10 on Java 8 has Gson 2.2.4. Stick to Gson APIs that
+  exist there (for example `JsonArray.add(JsonElement)`, not `add(String)`).
+- **Mixin attribution** (`Forge1710ClassSourceLookup`) reads Mixin reflectively; spark doesn't depend on it. Tests use
+  small stand-ins under `src/test/java/org/spongepowered`.
 
 ## License
 

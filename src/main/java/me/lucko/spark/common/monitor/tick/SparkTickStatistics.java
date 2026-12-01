@@ -111,7 +111,9 @@ public class SparkTickStatistics implements TickHook.Callback, TickReporter.Call
     @Override
     public void onTick(double duration) {
         this.durationSupported = true;
-        BigDecimal decimal = new BigDecimal(duration);
+        // valueOf keeps the short decimal form; new BigDecimal(double) keeps all ~50 digits of the binary value, which made
+        // these per-tick sums several times slower and the 5-minute window several times bigger
+        BigDecimal decimal = BigDecimal.valueOf(duration);
         for (RollingAverage rollingAverage : this.tickDurationAverages) {
             rollingAverage.add(decimal);
         }

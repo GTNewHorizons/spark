@@ -20,14 +20,9 @@
 
 package me.lucko.spark.common;
 
-import me.lucko.spark.api.Spark;
 import me.lucko.spark.common.command.sender.CommandSender;
-import me.lucko.spark.common.metric.Metrics;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
-import me.lucko.spark.common.monitor.tick.TickStatistics;
-import me.lucko.spark.common.platform.MetadataProvider;
 import me.lucko.spark.common.platform.PlatformInfo;
-import me.lucko.spark.common.platform.serverconfig.ServerConfigProvider;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 import me.lucko.spark.common.sampler.ThreadDumper;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
@@ -125,19 +120,6 @@ public interface SparkPlugin extends Logger {
     }
 
     /**
-     * Creates tick statistics for the platform, if supported.
-     *
-     * <p>Spark is able to provide a default implementation for platforms that
-     * provide a {@link TickHook} and {@link TickReporter}.</p>
-     *
-     * @param metrics the metrics instance
-     * @return a new tick statistics instance
-     */
-    default TickStatistics createTickStatistics(Metrics metrics) {
-        return null;
-    }
-
-    /**
      * Creates a class source lookup function.
      *
      * @return the class source lookup function
@@ -179,24 +161,6 @@ public interface SparkPlugin extends Logger {
     }
 
     /**
-     * Creates a server config provider.
-     *
-     * @return the server config provider function
-     */
-    default ServerConfigProvider createServerConfigProvider() {
-        return null;
-    }
-
-    /**
-     * Creates a metadata provider for the platform.
-     *
-     * @return the platform extra metadata provider
-     */
-    default MetadataProvider createExtraMetadataProvider() {
-        return null;
-    }
-
-    /**
      * Creates a world info provider.
      *
      * @return the world info provider function
@@ -211,9 +175,5 @@ public interface SparkPlugin extends Logger {
      * @return information about the platform
      */
     PlatformInfo getPlatformInfo();
-
-    default void registerApi(Spark api) {
-
-    }
 
 }

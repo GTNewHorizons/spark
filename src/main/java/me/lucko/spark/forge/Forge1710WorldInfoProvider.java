@@ -42,11 +42,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
-    @Override
-    public Collection<DataPackInfo> pollDataPacks() {
-        return Collections.emptyList();
-    }
-
     protected void encodeGameRules(GameRulesResult result, GameRules rules, String worldName) {
         for (String rule : rules.getRules()) {
             if (rule == null) {
@@ -164,7 +159,10 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
 
         @Override
         public GameRulesResult pollGameRules() {
-            WorldClient world = Minecraft.getMinecraft().theWorld;
+            WorldClient world = this.client.theWorld;
+            if (world == null) {
+                return null;
+            }
 
             GameRulesResult data = new GameRulesResult();
 

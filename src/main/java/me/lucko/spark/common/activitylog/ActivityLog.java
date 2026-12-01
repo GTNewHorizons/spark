@@ -24,26 +24,45 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import me.lucko.spark.common.util.AtomicFiles;
+import me.lucko.spark.common.util.log.SparkStaticLogger;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
 
 public class ActivityLog {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final JsonParser PARSER = new JsonParser();
+    private static final Map<Path, ActivityLog> SHARED = new HashMap<>();
+
+    /**
+     * The loaded log for this file, shared by every spark platform in the JVM. In single player the client and
+     * the integrated server use the same file: separate copies would each save over the other's entries.
+     */
+    public static synchronized ActivityLog shared(Path file) {
+        return SHARED.computeIfAbsent(file.toAbsolutePath().normalize(), path -> {
+            ActivityLog log = new ActivityLog(path);
+            log.load();
+            return log;
+        });
+    }
 
     private final Path file;
 
     private final LinkedList<Activity> log = new LinkedList<>();
     private final Object[] mutex = new Object[0];
+    private final Object[] saveMutex = new Object[0];
 
     public ActivityLog(Path file) {
         this.file = file;
@@ -63,25 +82,22 @@ public class ActivityLog {
     }
 
     public void save() {
-        JsonArray array = new JsonArray();
-        synchronized (this.mutex) {
-            for (Activity activity : this.log) {
-                if (!activity.shouldExpire()) {
-                    array.add(activity.serialize());
+        // one save at a time, so an older snapshot can't be written over a newer one
+        synchronized (this.saveMutex) {
+            JsonArray array = new JsonArray();
+            synchronized (this.mutex) {
+                for (Activity activity : this.log) {
+                    if (!activity.shouldExpire()) {
+                        array.add(activity.serialize());
+                    }
                 }
             }
-        }
 
-        try {
-            Files.createDirectories(this.file.getParent());
-        } catch (IOException e) {
-            // ignore
-        }
-
-        try (BufferedWriter writer = Files.newBufferedWriter(this.file, StandardCharsets.UTF_8)) {
-            GSON.toJson(array, writer);
-        } catch (IOException e) {
-            e.printStackTrace();
+            try {
+                AtomicFiles.write(this.file, GSON.toJson(array));
+            } catch (IOException e) {
+                SparkStaticLogger.log(Level.WARNING, "Could not save the activity log to " + this.file, e);
+            }
         }
     }
 
@@ -96,8 +112,9 @@ public class ActivityLog {
         JsonArray array;
         try (BufferedReader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
             array = PARSER.parse(reader).getAsJsonArray();
-        } catch (IOException | IllegalStateException e) {
-            e.printStackTrace();
+        } catch (IOException | IllegalStateException | JsonParseException e) {
+            // e.g. truncated by a crash in older versions, which wrote it in place: start a new log
+            SparkStaticLogger.log(Level.WARNING, "Could not read the activity log " + this.file + ", starting a new one: " + e);
             return;
         }
 
@@ -114,7 +131,7 @@ public class ActivityLog {
                         this.log.add(activity);
                     }
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    SparkStaticLogger.log(Level.WARNING, "Skipping an unreadable activity log entry: " + e);
                 }
             }
         }

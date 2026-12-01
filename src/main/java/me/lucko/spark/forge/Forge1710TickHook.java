@@ -27,33 +27,54 @@ import me.lucko.spark.common.tick.AbstractTickHook;
 import me.lucko.spark.common.tick.TickHook;
 
 public class Forge1710TickHook extends AbstractTickHook implements TickHook {
-    private final TickEvent.Type type;
+    // Listens to the one tick event it needs: a TickEvent listener would also run for every player and world tick.
+    private final Object listener;
 
     public Forge1710TickHook(TickEvent.Type type) {
-        this.type = type;
+        this.listener = type == TickEvent.Type.SERVER ? new ServerTicks(this) : new ClientTicks(this);
     }
 
-    @SubscribeEvent
-    public void onTick(TickEvent e) {
-        if (e.phase != TickEvent.Phase.START) {
-            return;
+    void onTick(TickEvent e) {
+        if (e.phase == TickEvent.Phase.START) {
+            onTick();
         }
-
-        if (e.type != this.type) {
-            return;
-        }
-
-        onTick();
     }
 
     @Override
     public void start() {
-        FMLCommonHandler.instance().bus().register(this);
+        FMLCommonHandler.instance().bus().register(this.listener);
     }
 
     @Override
     public void close() {
-        FMLCommonHandler.instance().bus().unregister(this);
+        FMLCommonHandler.instance().bus().unregister(this.listener);
+    }
+
+    // public: FML's generated event handlers call these directly
+    public static final class ServerTicks {
+        private final Forge1710TickHook hook;
+
+        ServerTicks(Forge1710TickHook hook) {
+            this.hook = hook;
+        }
+
+        @SubscribeEvent
+        public void onTick(TickEvent.ServerTickEvent e) {
+            this.hook.onTick(e);
+        }
+    }
+
+    public static final class ClientTicks {
+        private final Forge1710TickHook hook;
+
+        ClientTicks(Forge1710TickHook hook) {
+            this.hook = hook;
+        }
+
+        @SubscribeEvent
+        public void onTick(TickEvent.ClientTickEvent e) {
+            this.hook.onTick(e);
+        }
     }
 
 }

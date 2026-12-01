@@ -65,7 +65,7 @@ public class AsyncSampler extends AbstractSampler {
     private AsyncProfilerJob currentJob;
 
     /** The executor used for scheduling and management */
-    private ScheduledExecutorService scheduler;
+    private final ScheduledExecutorService scheduler;
 
     /** The task to send statistics to the viewer socket */
     private ScheduledFuture<?> socketStatisticsTask;
@@ -180,8 +180,10 @@ public class AsyncSampler extends AbstractSampler {
 
         this.scheduler.schedule(() -> {
             try {
-                stop(false);
-                this.future.complete(this);
+                if (markStopped()) { // not if it was stopped by hand meanwhile: that one is uploaded already
+                    stopNow(false);
+                    this.future.complete(this);
+                }
             } catch (Exception e) {
                 this.future.completeExceptionally(e);
             }
@@ -216,6 +218,12 @@ public class AsyncSampler extends AbstractSampler {
      */
     @Override
     public void stop(boolean cancelled) {
+        if (markStopped()) {
+            stopNow(cancelled);
+        }
+    }
+
+    private void stopNow(boolean cancelled) {
         super.stop(cancelled);
 
         synchronized (this.currentJobMutex) {
@@ -233,10 +241,7 @@ public class AsyncSampler extends AbstractSampler {
             this.socketStatisticsTask.cancel(false);
         }
 
-        if (this.scheduler != null) {
-            this.scheduler.shutdown();
-            this.scheduler = null;
-        }
+        this.scheduler.shutdown();
         this.dataAggregator.close();
     }
 

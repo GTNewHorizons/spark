@@ -31,6 +31,7 @@ import me.lucko.spark.test.TestClass;
 import me.lucko.spark.test.TestClass2;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.spongepowered.asm.mixin.transformer.ClassInfo;
 import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
 
 import java.io.ByteArrayOutputStream;
@@ -106,6 +107,7 @@ public class Forge1710ClassSourceLookupTest {
                 mod("forgetest", TEST_CLASSES, this)
         ), null);
         String target = MixinTarget.class.getName();
+        ClassInfo.markProcessed(target);
 
         assertTrue(lookup.supportsIdentifyingMethodCalls());
         assertEquals("forgetest", lookup.identify(MixinTarget.class));
@@ -121,6 +123,14 @@ public class Forge1710ClassSourceLookupTest {
         assertNull(lookup.identify(new MethodCallByLine(target, "tick", 10)));
         // a name shared with a plain overload is ambiguous without the descriptor
         assertNull(lookup.identify(new MethodCallByLine(target, "overloaded", 10)));
+    }
+
+    @Test
+    public void onlyLooksAtClassesMixinProcessed() throws Exception {
+        // reflecting on a class loads the classes in its method signatures, so skip the ones Mixin never touched
+        Forge1710ClassSourceLookup lookup = new Forge1710ClassSourceLookup(FallbackClassFinder.INSTANCE,
+                Collections.singletonList(mod("testmod", TEST_CLASSES, new TestClass())), null);
+        assertNull(lookup.identify(new MethodCall(UnprocessedTarget.class.getName(), "handler$zza000$onTick", "(I)V")));
     }
 
     @Test
@@ -142,6 +152,13 @@ public class Forge1710ClassSourceLookupTest {
 
         @MixinMerged(mixin = "me.lucko.spark.test.mixin.SomeMixin", priority = 1000)
         void overloaded(long x) {
+        }
+    }
+
+    @SuppressWarnings("unused")
+    static class UnprocessedTarget {
+        @MixinMerged(mixin = "me.lucko.spark.test.mixin.SomeMixin", priority = 1000)
+        private void handler$zza000$onTick(int x) {
         }
     }
 

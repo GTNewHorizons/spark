@@ -3,9 +3,9 @@ name: Build and test
 
 on:
   pull_request:
-    branches: [ forge-1.7.10, dev ]
+    branches: [ forge-1.7.10, master ]
   push:
-    branches: [ forge-1.7.10, dev ]
+    branches: [ forge-1.7.10, master ]
 
 jobs:
   build-and-test:

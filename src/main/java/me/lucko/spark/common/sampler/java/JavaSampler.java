@@ -25,6 +25,7 @@ import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
 import me.lucko.spark.common.sampler.SamplerSettings;
 import me.lucko.spark.common.sampler.SamplerType;
+import me.lucko.spark.common.sampler.ThreadSample;
 import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.sampler.window.WindowStatisticsCollector;
 import me.lucko.spark.common.tick.TickHook;
@@ -36,7 +37,6 @@ import me.lucko.spark.common.ws.SamplerViewerSocket;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerData;
 
 import java.lang.management.ManagementFactory;
-import java.lang.management.ThreadInfo;
 import java.lang.management.ThreadMXBean;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,7 +52,6 @@ import java.util.function.IntPredicate;
  */
 public class JavaSampler extends AbstractSampler implements Runnable {
 
-    /** The worker pool for inserting stack nodes */
     /** Threads of {@link #workerPool}: a live export running on one of them must not wait for the pool */
     private final Set<Thread> workerThreads = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService workerPool = createWorkerPool();
@@ -127,6 +126,12 @@ public class JavaSampler extends AbstractSampler implements Runnable {
 
     @Override
     public void stop(boolean cancelled) {
+        if (markStopped()) {
+            stopNow(cancelled);
+        }
+    }
+
+    private void stopNow(boolean cancelled) {
         super.stop(cancelled);
 
         this.task.cancel(false);
@@ -151,13 +156,15 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             long time = TimeUtil.monotonicCurrentTimeMillis();
 
             if (this.autoEndTime != -1 && this.autoEndTime <= time) {
-                stop(false);
-                this.future.complete(this);
+                if (markStopped()) { // not if it was stopped by hand meanwhile: that one is uploaded already
+                    stopNow(false);
+                    this.future.complete(this);
+                }
                 return;
             }
 
             int window = ProfilingWindowUtils.monotonicTimeToWindow(time);
-            ThreadInfo[] threadDumps = this.threadDumper.dumpThreads(this.threadBean);
+            ThreadSample[] threadDumps = this.threadDumper.sampleThreads(this.threadBean);
             this.workerPool.execute(new InsertDataTask(threadDumps, window));
         } catch (Throwable t) {
             stop(false);
@@ -175,18 +182,18 @@ public class JavaSampler extends AbstractSampler implements Runnable {
     }
 
     private final class InsertDataTask implements Runnable {
-        private final ThreadInfo[] threadDumps;
+        private final ThreadSample[] threadDumps;
         private final int window;
 
-        InsertDataTask(ThreadInfo[] threadDumps, int window) {
+        InsertDataTask(ThreadSample[] threadDumps, int window) {
             this.threadDumps = threadDumps;
             this.window = window;
         }
 
         @Override
         public void run() {
-            for (ThreadInfo threadInfo : this.threadDumps) {
-                if (threadInfo.getThreadName() == null || threadInfo.getStackTrace() == null) {
+            for (ThreadSample threadInfo : this.threadDumps) {
+                if (threadInfo == null || threadInfo.getThreadName() == null || threadInfo.getStackTrace() == null) {
                     continue;
                 }
                 JavaSampler.this.dataAggregator.insertData(threadInfo, this.window);

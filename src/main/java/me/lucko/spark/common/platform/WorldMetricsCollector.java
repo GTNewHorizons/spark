@@ -27,15 +27,20 @@ import me.lucko.spark.common.platform.world.AsyncWorldInfoProvider;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 
 import java.util.concurrent.ScheduledFuture;
+import java.util.logging.Level;
 
 public class WorldMetricsCollector implements Runnable, AutoCloseable {
     private final AsyncWorldInfoProvider infoProvider;
+    private final SparkPlatform platform;
     private final Metrics metrics;
     private ScheduledFuture<?> task;
+    /** Log a failure once, not every interval, until polling works again */
+    private boolean failing;
 
     public WorldMetricsCollector(SparkPlatform platform) {
         WorldInfoProvider worldInfoProvider = platform.getPlugin().createWorldInfoProvider();
         this.infoProvider = worldInfoProvider == WorldInfoProvider.NO_OP ? null : new AsyncWorldInfoProvider(platform, worldInfoProvider);
+        this.platform = platform;
         this.metrics = platform.getMetrics();
     }
 
@@ -48,9 +53,18 @@ public class WorldMetricsCollector implements Runnable, AutoCloseable {
 
     @Override
     public void run() {
-        WorldInfoProvider.CountsResult counts = this.infoProvider.getCounts();
-        if (counts != null) {
-            this.metrics.worldInfo().record(counts);
+        // an exception escaping a fixed rate task cancels it for good: keep the world graphs going
+        try {
+            WorldInfoProvider.CountsResult counts = this.infoProvider.getCounts();
+            if (counts != null) {
+                this.metrics.worldInfo().record(counts);
+            }
+            this.failing = false;
+        } catch (Exception e) {
+            if (!this.failing) {
+                this.failing = true;
+                this.platform.getPlugin().log(Level.WARNING, "Could not poll world statistics, will keep trying", e);
+            }
         }
     }
 

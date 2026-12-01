@@ -1,11 +1,9 @@
 // Manual relocations: the shipped async-profiler natives and upstream spark expect these exact packages.
 tasks.named("shadowJar").configure {
-    relocate "okio", "me.lucko.spark.lib.okio"
-    relocate "okhttp3", "me.lucko.spark.lib.okhttp3"
     relocate "net.kyori.adventure", "me.lucko.spark.lib.adventure"
     relocate "net.kyori.examination", "me.lucko.spark.lib.adventure.examination"
+    relocate "net.kyori.option", "me.lucko.spark.lib.adventure.option"
     relocate "net.bytebuddy", "me.lucko.spark.lib.bytebuddy"
-    relocate "org.tukaani.xz", "me.lucko.spark.lib.xz"
     relocate "com.google.protobuf", "me.lucko.spark.lib.protobuf"
     relocate "org.objectweb.asm", "me.lucko.spark.lib.asm"
     relocate "one.profiler", "me.lucko.spark.lib.asyncprofiler"
@@ -13,6 +11,7 @@ tasks.named("shadowJar").configure {
     relocate "com.neovisionaries.ws", "me.lucko.spark.lib.websockets"
 
     exclude "module-info.class"
+    exclude "me/lucko/bytesocks/client/BytesocksClientJws*" // needs the excluded Java-WebSocket
     exclude "META-INF/maven/**"
     exclude "META-INF/proguard/**"
     exclude "META-INF/LICENSE"

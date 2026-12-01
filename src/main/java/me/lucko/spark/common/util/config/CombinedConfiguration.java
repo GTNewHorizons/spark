@@ -27,7 +27,7 @@ import java.util.List;
 
 class CombinedConfiguration implements Configuration {
 
-    private final List<Configuration> configurations;
+    private final ImmutableList<Configuration> configurations;
 
     CombinedConfiguration(Configuration... configurations) {
         this.configurations = ImmutableList.copyOf(configurations).reverse();
@@ -76,7 +76,8 @@ class CombinedConfiguration implements Configuration {
 
     @Override
     public List<String> getStringList(String path) {
-        for (Configuration configuration : this.configurations) {
+        // same priority as the other getters: the first configuration given to combining() wins
+        for (Configuration configuration : this.configurations.reverse()) {
             List<String> result = configuration.getStringList(path);
             if (!result.isEmpty()) {
                 return result;

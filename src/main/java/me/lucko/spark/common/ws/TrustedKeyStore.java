@@ -21,17 +21,18 @@
 package me.lucko.spark.common.ws;
 
 import me.lucko.spark.common.util.config.Configuration;
+import me.lucko.spark.common.util.log.SparkStaticLogger;
 
 import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.util.Base64;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 /**
@@ -47,12 +48,12 @@ public class TrustedKeyStore {
     /** A set of remote public keys to trust */
     private final Set<PublicKey> remoteTrustedKeys;
     /** A mpa of pending remote public keys */
-    private final Map<String, PublicKey> remotePendingKeys = new HashMap<>();
+    private final Map<String, PublicKey> remotePendingKeys = new ConcurrentHashMap<>(); // filled by socket threads
 
     public TrustedKeyStore(Configuration configuration) {
         this.configuration = configuration;
         this.localKeyPair = CompletableFuture.supplyAsync(ViewerSocketConnection.CRYPTO::generateKeyPair);
-        this.remoteTrustedKeys = new HashSet<>();
+        this.remoteTrustedKeys = ConcurrentHashMap.newKeySet();
         readTrustedKeys();
     }
 
@@ -106,8 +107,13 @@ public class TrustedKeyStore {
             return false;
         }
 
-        this.remoteTrustedKeys.add(key);
-        writeTrustedKeys();
+        // the client and the integrated server have stores backed by the same file: keep the keys the other one saved
+        synchronized (TrustedKeyStore.class) {
+            this.remoteTrustedKeys.add(key);
+            this.configuration.load();
+            readTrustedKeys();
+            writeTrustedKeys();
+        }
         return true;
     }
 
@@ -120,13 +126,13 @@ public class TrustedKeyStore {
                 PublicKey publicKey = ViewerSocketConnection.CRYPTO.decodePublicKey(Base64.getDecoder().decode(encodedKey));
                 this.remoteTrustedKeys.add(publicKey);
             } catch (Exception e) {
-                e.printStackTrace();
+                SparkStaticLogger.log(Level.WARNING, "Ignoring an invalid trusted viewer key in the config", e);
             }
         }
     }
 
     /**
-     * Writes trusted keys to the configuration
+     * Writes trusted keys to the configuration and saves it, so they are still trusted after a restart
      */
     private void writeTrustedKeys() {
         List<String> encodedKeys = this.remoteTrustedKeys.stream()
@@ -134,6 +140,7 @@ public class TrustedKeyStore {
                 .collect(Collectors.toList());
 
         this.configuration.setStringList(TRUSTED_KEYS_OPTION, encodedKeys);
+        this.configuration.save();
     }
 
 }

@@ -25,6 +25,7 @@ import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.SparkPlugin;
+import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.common.util.SparkScheduledThreadPoolExecutor;
@@ -68,6 +69,11 @@ public abstract class Forge1710SparkPlugin implements SparkPlugin {
     }
 
     public abstract boolean hasPermission(ICommandSender sender, String permission);
+
+    /** Wraps the sender of a /spark or /sparkc command. */
+    protected CommandSender createSender(ICommandSender sender) {
+        return new Forge1710CommandSender(sender, this);
+    }
 
     @Override
     public String getVersion() {
@@ -142,22 +148,22 @@ public abstract class Forge1710SparkPlugin implements SparkPlugin {
 
         @Override
         public List<String> getCommandAliases() {
-            return Collections.singletonList(getCommandName());
+            return Collections.emptyList();
         }
 
         @Override
         public void processCommand(ICommandSender sender, String[] args) {
-            Forge1710SparkPlugin.this.platform.executeCommand(new Forge1710CommandSender(sender, Forge1710SparkPlugin.this), args);
+            Forge1710SparkPlugin.this.platform.executeCommand(createSender(sender), args);
         }
 
         @Override
         public List<String> addTabCompletionOptions(ICommandSender sender, String[] args) {
-            return Forge1710SparkPlugin.this.platform.tabCompleteCommand(new Forge1710CommandSender(sender, Forge1710SparkPlugin.this), args);
+            return Forge1710SparkPlugin.this.platform.tabCompleteCommand(createSender(sender), args);
         }
 
         @Override
         public boolean canCommandSenderUseCommand(ICommandSender sender) {
-            return Forge1710SparkPlugin.this.platform.hasPermissionForAnyCommand(new Forge1710CommandSender(sender, Forge1710SparkPlugin.this));
+            return Forge1710SparkPlugin.this.platform.hasPermissionForAnyCommand(createSender(sender));
         }
 
         @Override

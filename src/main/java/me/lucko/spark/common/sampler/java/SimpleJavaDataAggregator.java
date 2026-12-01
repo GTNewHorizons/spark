@@ -21,10 +21,10 @@
 package me.lucko.spark.common.sampler.java;
 
 import me.lucko.spark.common.sampler.ThreadGrouper;
+import me.lucko.spark.common.sampler.ThreadSample;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
-import java.lang.management.ThreadInfo;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -44,7 +44,7 @@ public class SimpleJavaDataAggregator extends JavaDataAggregator {
     }
 
     @Override
-    public void insertData(ThreadInfo threadInfo, int window) {
+    public void insertData(ThreadSample threadInfo, int window) {
         writeData(threadInfo, window);
     }
 

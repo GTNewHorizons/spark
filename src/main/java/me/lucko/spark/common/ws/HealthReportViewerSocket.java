@@ -35,7 +35,7 @@ import java.util.logging.Level;
  */
 public class HealthReportViewerSocket extends ViewerSocket {
 
-    private final ScheduledExecutorService scheduler = new SparkScheduledThreadPoolExecutor(1, new SparkThreadFactory("spark-heath-report-socket-worker", false));
+    private final ScheduledExecutorService scheduler = new SparkScheduledThreadPoolExecutor(1, new SparkThreadFactory("spark-health-report-socket-worker", false));
 
     public HealthReportViewerSocket(SparkPlatform platform, BytesocksClient client) throws Exception {
         super(platform, client);

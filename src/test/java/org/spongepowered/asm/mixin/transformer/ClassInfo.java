@@ -18,30 +18,27 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-package me.lucko.spark.common.platform;
+package org.spongepowered.asm.mixin.transformer;
 
-import com.google.gson.JsonElement;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Function to export dynamic metadata to be displayed within the spark viewer.
+ * Test stand-in for Mixin's ClassInfo: only the static cache lookup spark calls reflectively.
  */
-@FunctionalInterface
-public interface MetadataProvider {
+public final class ClassInfo {
+    private static final Set<String> PROCESSED = ConcurrentHashMap.newKeySet();
+    private static final ClassInfo INSTANCE = new ClassInfo();
 
-    /**
-     * Produces a map of the metadata.
-     *
-     * @return the metadata
-     */
-    Map<String, JsonElement> get();
-
-    default Map<String, String> export() {
-        Map<String, String> map = new LinkedHashMap<>();
-        get().forEach((key, value) -> map.put(key, value.toString()));
-        return map;
+    private ClassInfo() {
     }
 
+    /** Marks a class as one Mixin applied mixins to. */
+    public static void markProcessed(String className) {
+        PROCESSED.add(className.replace('.', '/'));
+    }
+
+    public static ClassInfo fromCache(String className) {
+        return PROCESSED.contains(className.replace('.', '/')) ? INSTANCE : null;
+    }
 }

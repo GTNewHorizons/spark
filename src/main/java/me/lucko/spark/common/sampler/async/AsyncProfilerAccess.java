@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
@@ -67,6 +68,7 @@ public class AsyncProfilerAccess {
 
     /** If profiler is null, contains the reason why setup failed */
     private final Exception setupException;
+    private final AtomicBoolean reportedSetupFailure = new AtomicBoolean(false);
 
     AsyncProfilerAccess(SparkPlatform platform) {
         AsyncProfiler profiler;
@@ -128,12 +130,10 @@ public class AsyncProfilerAccess {
     }
 
     public boolean checkSupported(SparkPlatform platform) {
-        if (this.setupException != null) {
+        // say why once per game session, not on every profiler start (this is shared by client and integrated server)
+        if (this.setupException != null && this.reportedSetupFailure.compareAndSet(false, true)) {
             if (this.setupException instanceof UnsupportedSystemException) {
                 platform.getPlugin().log(Level.INFO, "The async-profiler engine is not supported for your os/arch (" +
-                        this.setupException.getMessage() + "), so the built-in Java engine will be used instead.");
-            } else if (this.setupException instanceof UnsupportedJvmException) {
-                platform.getPlugin().log(Level.INFO, "The async-profiler engine is not supported for your JVM (" +
                         this.setupException.getMessage() + "), so the built-in Java engine will be used instead.");
             } else if (this.setupException instanceof NativeLoadingException && this.setupException.getCause().getMessage().contains("libstdc++")) {
                 platform.getPlugin().log(Level.WARNING, "Unable to initialise the async-profiler engine because libstdc++ is not installed.");
@@ -176,7 +176,6 @@ public class AsyncProfilerAccess {
         // check compatibility
         String os = System.getProperty("os.name").toLowerCase(Locale.ROOT).replace(" ", "");
         String arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
-        String jvm = System.getProperty("java.vm.name");
 
         Table<String, String, String> supported = ImmutableTable.<String, String, String>builder()
                 .put("linux", "amd64", "linux/amd64")
@@ -259,12 +258,6 @@ public class AsyncProfilerAccess {
     private static final class UnsupportedSystemException extends UnsupportedOperationException {
         public UnsupportedSystemException(String os, String arch) {
             super(os + '/' + arch);
-        }
-    }
-
-    private static final class UnsupportedJvmException extends UnsupportedOperationException {
-        public UnsupportedJvmException(String jvm) {
-            super(jvm);
         }
     }
 

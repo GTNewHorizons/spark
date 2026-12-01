@@ -23,11 +23,6 @@ package me.lucko.spark.common.sampler.source;
 import me.lucko.spark.common.SparkPlatform;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
-import java.net.URL;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.security.CodeSource;
-import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.logging.Level;
 
@@ -84,71 +79,6 @@ public interface ClassSourceLookup {
         } catch (Exception e) {
             platform.getPlugin().log(Level.WARNING, "Failed to create ClassSourceLookup", e);
             return NO_OP;
-        }
-    }
-
-    /**
-     * A {@link ClassSourceLookup} which identifies classes based on their {@link ClassLoader}.
-     */
-    abstract class ByClassLoader implements ClassSourceLookup {
-
-        public abstract @Nullable String identify(ClassLoader loader) throws Exception;
-
-        @Override
-        public final @Nullable String identify(Class<?> clazz) throws Exception {
-            ClassLoader loader = clazz.getClassLoader();
-            while (loader != null) {
-                String source = identify(loader);
-                if (source != null) {
-                    return source;
-                }
-                loader = loader.getParent();
-            }
-            return null;
-        }
-    }
-
-    /**
-     * A {@link ClassSourceLookup} which identifies classes based on their {@link ProtectionDomain#getCodeSource()}.
-     */
-    abstract class ByCodeSource implements ClassSourceLookup {
-
-        public abstract @Nullable String identify(Path path) throws Exception;
-
-        @Override
-        public final @Nullable String identify(Class<?> clazz) throws Exception {
-            ProtectionDomain protectionDomain = clazz.getProtectionDomain();
-            if (protectionDomain == null) {
-                return null;
-            }
-            CodeSource codeSource = protectionDomain.getCodeSource();
-            if (codeSource == null) {
-                return null;
-            }
-
-            URL url = codeSource.getLocation();
-            if (url == null) {
-                return null;
-            }
-
-            Path path = null;
-            String protocol = url.getProtocol();
-            if (protocol.equals("file")) {
-                path = Paths.get(url.toURI());
-            } else if (protocol.equals("jar")) {
-                URL innerUrl = new URL(url.getPath());
-                path = Paths.get(innerUrl.getPath().split("!")[0]);
-            }
-
-            if (path == null) {
-                return null;
-            }
-
-            return identify(path.toAbsolutePath().normalize());
-        }
-
-        protected static String formatFileName(String fileName) {
-            return fileName.endsWith(".jar") ? fileName.substring(0, fileName.length() - 4) : null;
         }
     }
 

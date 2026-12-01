@@ -115,7 +115,7 @@ public class ViewerSocketConnection implements BytesocksClient.Listener, AutoClo
 
     @Override
     public void onClose(int statusCode, String reason) {
-        //this.platform.getPlugin().log(Level.INFO, "Socket closed with status " + statusCode + " and reason " + reason);
+        // closing is expected (viewer tab closed, timeout): nothing to report
     }
 
     /**

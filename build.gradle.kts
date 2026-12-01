@@ -11,17 +11,17 @@ val viewerProto: SourceSet = sourceSets.create("viewerProto")
 fun descriptorSet(sourceSet: String) = layout.buildDirectory.file("proto-descriptors/$sourceSet.desc").get().asFile
 
 // Classes for the spark.lucko.me upload format (src/main/proto); keep the .proto files in sync with upstream.
+// Standard (not lite) Java classes, unlike upstream: the lite runtime needs sun.misc.Unsafe, which Java 24+ warns about
+// and will block by default later. Keep protoc on the same version as protobuf-java (dependencies.gradle).
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:4.31.1"
+        artifact = "com.google.protobuf:protoc:4.36.2"
     }
     generateProtoTasks {
         all().configureEach {
             val name = sourceSet.name
             if (name == viewerProto.name) {
                 builtins { remove(getByName("java")) }
-            } else {
-                builtins { named("java") { option("lite") } }
             }
             if (name == "main" || name == viewerProto.name) {
                 generateDescriptorSet = true
