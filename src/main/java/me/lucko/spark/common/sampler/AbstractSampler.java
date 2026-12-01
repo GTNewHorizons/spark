@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -80,6 +81,9 @@ public abstract class AbstractSampler implements Sampler {
 
     /** The garbage collector statistics when profiling started */
     protected Map<String, GarbageCollectorStatistics> initialGcStats;
+
+    /** Set by the first {@link #stop}: a timeout and a stop command can race */
+    private final AtomicBoolean stopped = new AtomicBoolean(false);
 
     /** A set of viewer sockets linked to the sampler */
     protected List<SamplerViewerSocket> viewerSockets = new CopyOnWriteArrayList<>();
@@ -132,6 +136,15 @@ public abstract class AbstractSampler implements Sampler {
     @Override
     public void start() {
         this.startTime = TimeUtil.monotonicCurrentTimeMillis();
+    }
+
+    /**
+     * Subclasses call this first in {@link #stop} and return if it is false.
+     *
+     * @return true for the first call only
+     */
+    protected boolean markStopped() {
+        return this.stopped.compareAndSet(false, true);
     }
 
     @Override

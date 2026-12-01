@@ -127,6 +127,12 @@ public class JavaSampler extends AbstractSampler implements Runnable {
 
     @Override
     public void stop(boolean cancelled) {
+        if (markStopped()) {
+            stopNow(cancelled);
+        }
+    }
+
+    private void stopNow(boolean cancelled) {
         super.stop(cancelled);
 
         this.task.cancel(false);
@@ -151,8 +157,10 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             long time = TimeUtil.monotonicCurrentTimeMillis();
 
             if (this.autoEndTime != -1 && this.autoEndTime <= time) {
-                stop(false);
-                this.future.complete(this);
+                if (markStopped()) { // not if it was stopped by hand meanwhile: that one is uploaded already
+                    stopNow(false);
+                    this.future.complete(this);
+                }
                 return;
             }
 
