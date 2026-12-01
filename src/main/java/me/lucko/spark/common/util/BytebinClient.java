@@ -69,13 +69,18 @@ public class BytebinClient {
                 consumer.accept(output);
             }
 
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IOException("Upload to " + url + " failed: HTTP " + code + " " + connection.getResponseMessage());
+            }
+
             String key = connection.getHeaderField("Location");
             if (key == null) {
                 throw new IllegalStateException("Key not returned");
             }
             return new Content(key);
         } finally {
-            connection.getInputStream().close();
+            // not getInputStream(): after a failure it reconnects (another timeout) and replaces the real error
             connection.disconnect();
         }
     }
