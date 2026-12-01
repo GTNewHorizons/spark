@@ -104,6 +104,10 @@ Things worth knowing before changing code:
 - **Shading**: every bundled library is relocated under `me.lucko.spark.lib` (`addon.gradle`), so the jar only holds
   `me/lucko/spark` classes. The bundled async-profiler natives (`src/main/resources/spark-native`) are upstream's
   builds and rely on the same relocation as upstream.
+- **Protobuf**: we use the full `protobuf-java` runtime with standard generated classes, where upstream uses
+  `protobuf-javalite`. The lite runtime needs `sun.misc.Unsafe`: Java 24+ prints a warning for it, and a later Java
+  will block it by default, which would stop spark from building reports. The upload format is the same either way.
+  Keep `protoc` (`build.gradle.kts`) and `protobuf-java` (`dependencies.gradle`) on the same version.
 - **Old Gson at runtime**: we compile against Gson 2.7, but 1.7.10 on Java 8 has Gson 2.2.4. Stick to Gson APIs that
   exist there (for example `JsonArray.add(JsonElement)`, not `add(String)`).
 - **Mixin attribution** (`Forge1710ClassSourceLookup`) reads Mixin reflectively; spark doesn't depend on it. Tests use
