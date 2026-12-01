@@ -35,7 +35,8 @@ public enum SparkStaticLogger {
     private static Logger logger = Logger.FALLBACK;
 
     public synchronized static void setLogger(Logger logger) {
-        if (SparkStaticLogger.logger == null) {
+        // the first platform's logger wins (the client's in single player, both log to "spark")
+        if (SparkStaticLogger.logger == Logger.FALLBACK && logger != null) {
             SparkStaticLogger.logger = logger;
         }
     }
