@@ -20,6 +20,7 @@
 
 package me.lucko.spark.forge.plugin;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Queues;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
@@ -36,6 +37,7 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 
+import java.util.List;
 import java.util.Queue;
 import java.util.stream.Stream;
 
@@ -45,6 +47,8 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     private final ThreadDumper.GameThread gameThreadDumper;
     private Forge1710PlayerPingProvider pingProvider;
     private int ticks;
+    // the player list is a plain ArrayList owned by the server thread; spark messages are sent from other threads
+    private volatile List<EntityPlayerMP> players;
 
     public static Forge1710ServerSparkPlugin register(Forge1710SparkMod mod, FMLServerStartingEvent event) {
         Forge1710ServerSparkPlugin plugin = new Forge1710ServerSparkPlugin(mod, event.getServer());
@@ -67,6 +71,7 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     @SubscribeEvent
     public void onServerTickEnd(TickEvent.ServerTickEvent event) {
         if(event.phase == TickEvent.Phase.START) {
+            this.players = snapshotPlayers();
             if (this.pingProvider != null && ++this.ticks % 20 == 0) {
                 this.pingProvider.update();
             }
@@ -86,6 +91,13 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
         this.server = server;
         this.gameThreadDumper = new ThreadDumper.GameThread();
         this.gameThreadDumper.setThread(Thread.currentThread());
+        this.players = snapshotPlayers(); // constructed on the server thread
+    }
+
+    /** Server thread only. */
+    @SuppressWarnings("unchecked")
+    private List<EntityPlayerMP> snapshotPlayers() {
+        return ImmutableList.copyOf((List<EntityPlayerMP>) this.server.getConfigurationManager().playerEntityList);
     }
 
     @Override
@@ -114,8 +126,8 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     @Override
     public Stream<Forge1710CommandSender> getCommandSenders() {
         return Stream.<ICommandSender>concat(
-                this.server.getConfigurationManager().playerEntityList.stream(),
-            Stream.of(this.server)
+                this.players.stream(),
+                Stream.of(this.server)
         ).map(sender -> new Forge1710CommandSender(sender, this));
     }
 
