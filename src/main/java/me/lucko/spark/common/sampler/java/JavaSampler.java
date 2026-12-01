@@ -25,6 +25,7 @@ import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
 import me.lucko.spark.common.sampler.SamplerSettings;
 import me.lucko.spark.common.sampler.SamplerType;
+import me.lucko.spark.common.sampler.ThreadSample;
 import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.sampler.window.WindowStatisticsCollector;
 import me.lucko.spark.common.tick.TickHook;
@@ -36,7 +37,6 @@ import me.lucko.spark.common.ws.SamplerViewerSocket;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerData;
 
 import java.lang.management.ManagementFactory;
-import java.lang.management.ThreadInfo;
 import java.lang.management.ThreadMXBean;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -164,7 +164,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             }
 
             int window = ProfilingWindowUtils.monotonicTimeToWindow(time);
-            ThreadInfo[] threadDumps = this.threadDumper.dumpThreads(this.threadBean);
+            ThreadSample[] threadDumps = this.threadDumper.sampleThreads(this.threadBean);
             this.workerPool.execute(new InsertDataTask(threadDumps, window));
         } catch (Throwable t) {
             stop(false);
@@ -182,18 +182,18 @@ public class JavaSampler extends AbstractSampler implements Runnable {
     }
 
     private final class InsertDataTask implements Runnable {
-        private final ThreadInfo[] threadDumps;
+        private final ThreadSample[] threadDumps;
         private final int window;
 
-        InsertDataTask(ThreadInfo[] threadDumps, int window) {
+        InsertDataTask(ThreadSample[] threadDumps, int window) {
             this.threadDumps = threadDumps;
             this.window = window;
         }
 
         @Override
         public void run() {
-            for (ThreadInfo threadInfo : this.threadDumps) {
-                if (threadInfo.getThreadName() == null || threadInfo.getStackTrace() == null) {
+            for (ThreadSample threadInfo : this.threadDumps) {
+                if (threadInfo == null || threadInfo.getThreadName() == null || threadInfo.getStackTrace() == null) {
                     continue;
                 }
                 JavaSampler.this.dataAggregator.insertData(threadInfo, this.window);

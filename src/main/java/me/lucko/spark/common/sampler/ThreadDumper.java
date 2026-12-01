@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.sampler;
 
+import me.lucko.spark.common.util.JavaVersion;
 import me.lucko.spark.common.util.ThreadFinder;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
@@ -48,6 +49,21 @@ public interface ThreadDumper {
      * @return an array of generated thread info instances
      */
     ThreadInfo[] dumpThreads(ThreadMXBean threadBean);
+
+    /**
+     * Samples the threads for the Java sampler: {@link #dumpThreads} unless the dumper has a cheaper way.
+     *
+     * @param threadBean the thread bean instance to obtain the data from
+     * @return the samples; null elements for threads that had ended
+     */
+    default ThreadSample[] sampleThreads(ThreadMXBean threadBean) {
+        ThreadInfo[] infos = dumpThreads(threadBean);
+        ThreadSample[] samples = new ThreadSample[infos.length];
+        for (int i = 0; i < infos.length; i++) {
+            samples[i] = ThreadSample.of(infos[i]);
+        }
+        return samples;
+    }
 
     /**
      * Gets if the given thread should be included in the output.
@@ -138,6 +154,7 @@ public interface ThreadDumper {
      * Implementation of {@link ThreadDumper} that generates data for a specific set of threads.
      */
     final class Specific implements ThreadDumper {
+        private static final boolean STACK_TRACE_HANDSHAKES = JavaVersion.getJavaVersion() >= 21;
         private final long[] ids;
         private Set<Thread> threads;
         private Set<String> threadNamesLowerCase;
@@ -184,6 +201,29 @@ public interface ThreadDumper {
         @Override
         public ThreadInfo[] dumpThreads(ThreadMXBean threadBean) {
             return threadBean.getThreadInfo(this.ids, Integer.MAX_VALUE);
+        }
+
+        /**
+         * GTNH: from Java 21 Thread.getStackTrace pauses only that thread (a handshake), where the ThreadMXBean stops
+         * every thread at a safepoint for each sample: 100 times a second for the background profiler. It's also about
+         * 4x cheaper there. Up to Java 17 it takes the same safepoint, so the ThreadMXBean stays.
+         * Unlike the ThreadMXBean it leaves out the JVM's hidden frames (lambda classes, whose names change every run,
+         * and frames like Thread.runWith), so those don't show in Java 21+ profiles.
+         */
+        @Override
+        public ThreadSample[] sampleThreads(ThreadMXBean threadBean) {
+            if (!STACK_TRACE_HANDSHAKES) {
+                return ThreadDumper.super.sampleThreads(threadBean);
+            }
+            Set<Thread> threads = getThreads();
+            ThreadSample[] samples = new ThreadSample[threads.size()];
+            int i = 0;
+            for (Thread thread : threads) {
+                StackTraceElement[] stackTrace = thread.getStackTrace();
+                Thread.State state = thread.getState();
+                samples[i++] = state == Thread.State.TERMINATED ? null : new ThreadSample(thread.getId(), thread.getName(), state, stackTrace);
+            }
+            return samples;
         }
 
         @Override

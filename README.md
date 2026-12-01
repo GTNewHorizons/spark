@@ -42,6 +42,9 @@ How it behaves:
   the chat history you see when you join a world again.
 - In single player, `/spark` and `/sparkc` share one activity log instead of overwriting each other's entries.
 - Viewers trusted with `/spark profiler trust-viewer` stay trusted after a restart.
+- **Lighter Java engine on Java 21+**: sampling the server thread (the background profiler, and profiles without
+  `--thread`) no longer stops every thread in the game 100 times a second, and each sample is about 4x cheaper.
+  These profiles leave out the JVM's hidden frames, like the generated lambda classes.
 - Slow `/spark` commands only start logging "might be stuck" warnings after 30 seconds.
 - Runs on Java 8 as well as modern Java (GTNH's lwjgl3ify setup).
 
