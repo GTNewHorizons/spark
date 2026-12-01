@@ -94,10 +94,21 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
         this.players = snapshotPlayers(); // constructed on the server thread
     }
 
-    /** Server thread only. */
+    /** Server thread only. Returns the previous snapshot while nobody joined, left or respawned, to not copy every tick. */
     @SuppressWarnings("unchecked")
     private List<EntityPlayerMP> snapshotPlayers() {
-        return ImmutableList.copyOf((List<EntityPlayerMP>) this.server.getConfigurationManager().playerEntityList);
+        List<EntityPlayerMP> current = (List<EntityPlayerMP>) this.server.getConfigurationManager().playerEntityList;
+        List<EntityPlayerMP> previous = this.players;
+        if (previous != null && previous.size() == current.size()) {
+            boolean same = true;
+            for (int i = 0; i < current.size() && same; i++) {
+                same = previous.get(i) == current.get(i); // respawning replaces the player entity
+            }
+            if (same) {
+                return previous;
+            }
+        }
+        return ImmutableList.copyOf(current);
     }
 
     @Override
