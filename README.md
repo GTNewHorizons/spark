@@ -27,6 +27,7 @@ so profiles, heap summaries and health reports read there exactly like upstream 
 - **Mod list**: reports include the loaded mods. Minecraft, FML, Forge and MCP are flagged built-in, so the viewer
   hides them by default.
 - **World stats** include tile entity counts.
+- **Mod id** is `sparkNH` (upstream: `spark`). Commands, permissions and the `config/spark/` folder are unchanged.
 - Slow `/spark` commands only start logging "might be stuck" warnings after 30 seconds.
 - `/spark health` prints in chat as before; the live dashboard needs `/spark health dashboard` and can be closed with
   `/spark health stop` (upstream opens it on bare `/spark health`).

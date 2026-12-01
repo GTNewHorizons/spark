@@ -6,7 +6,7 @@
     "description": "spark is a performance profiling mod for Minecraft clients and servers.",
     "version": "${modVersion}",
     "mcversion": "${minecraftVersion}",
-    "url": "https://github.com/GTNewHorizons/spark",
+    "url": "https://github.com/GTNewHorizons/sparkNH",
     "updateUrl": "",
     "authorList": ["Luck"],
     "credits": "",

@@ -33,9 +33,10 @@ import me.lucko.spark.forge.plugin.Forge1710ServerSparkPlugin;
 
 import java.nio.file.Path;
 
+// modid and name must match modId and modName in gradle.properties, which fill in mcmod.info
 @Mod(
-        modid = "spark",
-        name = "spark",
+        modid = "sparkNH",
+        name = "sparkNH",
         version = Tags.VERSION,
         acceptableRemoteVersions = "*"
 )
