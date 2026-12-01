@@ -39,8 +39,10 @@ dependencies {
     shadowImplementation("net.bytebuddy:byte-buddy-agent:1.14.17")
     shadowImplementation("com.google.protobuf:protobuf-javalite:4.31.1")
     shadowImplementation("com.neovisionaries:nv-websocket-client:2.14")
+    // only its interfaces: spark connects with LegacyBytesocksClient (nv-websocket-client), not the Java-WebSocket client
     shadowImplementation("me.lucko:bytesocks-java-client:1.0-SNAPSHOT") {
         exclude(module: "slf4j-api")
+        exclude(module: "Java-WebSocket")
     }
     shadowImplementation("net.kyori:adventure-api:4.21.0") {
         exclude(module: "adventure-bom")
