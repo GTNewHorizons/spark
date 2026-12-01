@@ -30,6 +30,8 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 import cpw.mods.fml.relauncher.Side;
 import me.lucko.spark.forge.plugin.Forge1710ClientSparkPlugin;
 import me.lucko.spark.forge.plugin.Forge1710ServerSparkPlugin;
+import net.bytebuddy.agent.ByteBuddyAgent;
+import net.minecraft.launchwrapper.Launch;
 
 import java.nio.file.Path;
 
@@ -53,6 +55,7 @@ public class Forge1710SparkMod {
 
     @EventHandler
     public void preInit(FMLPreInitializationEvent e) {
+        excludeAgentFromTransformers(e);
         Path configDir = e.getModConfigurationDirectory().toPath();
         Path sparkDir = configDir.resolve("spark");
         boolean client = FMLCommonHandler.instance().getSide() == Side.CLIENT;
@@ -85,6 +88,21 @@ public class Forge1710SparkMod {
         if (this.activeServerPlugin != null) {
             this.activeServerPlugin.disable();
             this.activeServerPlugin = null;
+        }
+    }
+
+    /**
+     * On Java 9+ ByteBuddy attaches spark's agent from a separate JVM running its Attacher class, which calls
+     * System.exit. ByteBuddy loads that class in the game to hand it to that JVM, and FML's TerminalTransformer
+     * then logs a "MOD HAS DIRECT REFERENCE System.exit()" warning, although it never runs in the game.
+     * ByteBuddy's classes need no transforming.
+     */
+    private static void excludeAgentFromTransformers(FMLPreInitializationEvent e) {
+        try {
+            String name = ByteBuddyAgent.class.getName(); // relocated in the shipped jar
+            Launch.classLoader.addTransformerExclusion(name.substring(0, name.lastIndexOf('.') + 1));
+        } catch (Throwable t) {
+            e.getModLog().debug("Could not exclude ByteBuddy from class transformers", t);
         }
     }
 
