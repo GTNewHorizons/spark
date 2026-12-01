@@ -159,17 +159,10 @@ public class SamplerModule implements CommandModule {
 
     private void profilerStart(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, Arguments arguments) {
         Sampler previousSampler = platform.getSamplerContainer().getActiveSampler();
-        if (previousSampler != null) {
-            if (previousSampler.isRunningInBackground()) {
-                // there is a background profiler running - stop that first
-                resp.replyPrefixed(text("Stopping the background profiler before starting... please wait"));
-                previousSampler.stop(true);
-                platform.getSamplerContainer().unsetActiveSampler(previousSampler);
-            } else {
-                // there is a non-background profiler running - tell the user
-                profilerInfo(platform, resp);
-                return;
-            }
+        if (previousSampler != null && !previousSampler.isRunningInBackground()) {
+            // there is a non-background profiler running - tell the user
+            profilerInfo(platform, resp);
+            return;
         }
 
         int timeoutSeconds = arguments.intFlag("timeout");
@@ -237,6 +230,13 @@ public class SamplerModule implements CommandModule {
             }
         }
 
+        // only once the arguments are known to be valid, so a rejected command leaves it running
+        if (previousSampler != null) {
+            resp.replyPrefixed(text("Stopping the background profiler before starting... please wait"));
+            previousSampler.stop(true);
+            platform.getSamplerContainer().unsetActiveSampler(previousSampler);
+        }
+
         resp.broadcastPrefixed(text("Starting a new profiler, please wait..."));
 
         SamplerBuilder builder = new SamplerBuilder();
@@ -259,6 +259,7 @@ public class SamplerModule implements CommandModule {
             sampler = builder.start(platform);
         } catch (UnsupportedOperationException e) {
             resp.replyPrefixed(text(e.getMessage(), RED));
+            restartBackgroundSampler(platform, resp);
             return;
         }
 

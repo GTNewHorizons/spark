@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class SamplerModuleTest {
@@ -67,6 +68,22 @@ public class SamplerModuleTest {
             // cancelling the background profiler itself turns it off
             run(platform, "profiler", "cancel");
             assertNull(platform.getSamplerContainer().getActiveSampler());
+        }
+    }
+
+    @Test
+    public void testRejectedStartKeepsBackgroundProfiler(@TempDir Path directory) throws Exception {
+        ImmutableMap<String, String> config = ImmutableMap.of("backgroundProfiler", "true", "backgroundProfilerEngine", "java");
+        try (TestSparkPlugin plugin = new TestSparkPlugin(directory, config)) {
+            SparkPlatform platform = plugin.platform();
+            Sampler background = platform.getSamplerContainer().getActiveSampler();
+            assertNotNull(background);
+
+            run(platform, "profiler", "start", "--timeout", "5");
+            assertSame(background, platform.getSamplerContainer().getActiveSampler());
+
+            run(platform, "profiler", "start", "--alloc", "--lock");
+            assertSame(background, platform.getSamplerContainer().getActiveSampler());
         }
     }
 
