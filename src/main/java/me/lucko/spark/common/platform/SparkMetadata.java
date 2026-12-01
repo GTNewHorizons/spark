@@ -23,7 +23,6 @@ package me.lucko.spark.common.platform;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
-import me.lucko.spark.common.platform.serverconfig.ServerConfigProvider;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.proto.SparkHeapProtos.HeapMetadata;
 import me.lucko.spark.proto.SparkProtos;
@@ -61,31 +60,11 @@ public class SparkMetadata {
 
         long generatedTime = System.currentTimeMillis();
 
-        Map<String, String> serverConfigurations = null;
-        try {
-            ServerConfigProvider serverConfigProvider = platform.getPlugin().createServerConfigProvider();
-            if (serverConfigProvider != null) {
-                serverConfigurations = serverConfigProvider.export();
-            }
-        } catch (Exception e) {
-            platform.getPlugin().log(Level.WARNING, "Failed to gather server configurations", e);
-        }
-
         Collection<SourceMetadata> sources = platform.getPlugin().getKnownSources();
-
-        Map<String, String> extraPlatformMetadata = null;
-        try {
-            MetadataProvider extraMetadataProvider = platform.getPlugin().createExtraMetadataProvider();
-            if (extraMetadataProvider != null) {
-                extraPlatformMetadata = extraMetadataProvider.export();
-            }
-        } catch (Exception e) {
-            platform.getPlugin().log(Level.WARNING, "Failed to gather extra platform metadata", e);
-        }
 
         SparkProtos.Metrics metrics = platform.getMetrics().exportProto();
 
-        return new SparkMetadata(creator, platformMetadata, platformStatistics, systemStatistics, generatedTime, serverConfigurations, sources, extraPlatformMetadata, metrics);
+        return new SparkMetadata(creator, platformMetadata, platformStatistics, systemStatistics, generatedTime, sources, metrics);
     }
 
     private final CommandSender.Data creator;
@@ -93,20 +72,16 @@ public class SparkMetadata {
     private final PlatformStatistics platformStatistics;
     private final SystemStatistics systemStatistics;
     private final long generatedTime;
-    private final Map<String, String> serverConfigurations;
     private final Collection<SourceMetadata> sources;
-    private final Map<String, String> extraPlatformMetadata;
     private final SparkProtos.Metrics metrics;
 
-    public SparkMetadata(CommandSender.Data creator, PlatformMetadata platformMetadata, PlatformStatistics platformStatistics, SystemStatistics systemStatistics, long generatedTime, Map<String, String> serverConfigurations, Collection<SourceMetadata> sources, Map<String, String> extraPlatformMetadata, SparkProtos.Metrics metrics) {
+    public SparkMetadata(CommandSender.Data creator, PlatformMetadata platformMetadata, PlatformStatistics platformStatistics, SystemStatistics systemStatistics, long generatedTime, Collection<SourceMetadata> sources, SparkProtos.Metrics metrics) {
         this.creator = creator;
         this.platformMetadata = platformMetadata;
         this.platformStatistics = platformStatistics;
         this.systemStatistics = systemStatistics;
         this.generatedTime = generatedTime;
-        this.serverConfigurations = serverConfigurations;
         this.sources = sources;
-        this.extraPlatformMetadata = extraPlatformMetadata;
         this.metrics = metrics;
     }
 
@@ -117,13 +92,11 @@ public class SparkMetadata {
         if (this.platformStatistics != null) builder.setPlatformStatistics(this.platformStatistics);
         if (this.systemStatistics != null) builder.setSystemStatistics(this.systemStatistics);
         builder.setGeneratedTime(this.generatedTime);
-        if (this.serverConfigurations != null) builder.putAllServerConfigurations(this.serverConfigurations);
         if (this.sources != null) {
             for (SourceMetadata source : this.sources) {
                 builder.putSources(source.getName().toLowerCase(Locale.ROOT), source.toProto());
             }
         }
-        if (this.extraPlatformMetadata != null) builder.putAllExtraPlatformMetadata(this.extraPlatformMetadata);
         if (this.metrics != null) builder.setMetrics(this.metrics);
     }
 
@@ -134,13 +107,11 @@ public class SparkMetadata {
         if (this.platformStatistics != null) builder.setPlatformStatistics(this.platformStatistics);
         if (this.systemStatistics != null) builder.setSystemStatistics(this.systemStatistics);
         builder.setEndTime(this.generatedTime);
-        if (this.serverConfigurations != null) builder.putAllServerConfigurations(this.serverConfigurations);
         if (this.sources != null) {
             for (SourceMetadata source : this.sources) {
                 builder.putSources(source.getName().toLowerCase(Locale.ROOT), source.toProto());
             }
         }
-        if (this.extraPlatformMetadata != null) builder.putAllExtraPlatformMetadata(this.extraPlatformMetadata);
         if (this.metrics != null) builder.setMetrics(this.metrics);
     }
 
@@ -151,13 +122,11 @@ public class SparkMetadata {
         if (this.platformStatistics != null) builder.setPlatformStatistics(this.platformStatistics);
         if (this.systemStatistics != null) builder.setSystemStatistics(this.systemStatistics);
         builder.setGeneratedTime(this.generatedTime);
-        if (this.serverConfigurations != null) builder.putAllServerConfigurations(this.serverConfigurations);
         if (this.sources != null) {
             for (SourceMetadata source : this.sources) {
                 builder.putSources(source.getName().toLowerCase(Locale.ROOT), source.toProto());
             }
         }
-        if (this.extraPlatformMetadata != null) builder.putAllExtraPlatformMetadata(this.extraPlatformMetadata);
         if (this.metrics != null) builder.setMetrics(this.metrics);
     }
 

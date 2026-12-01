@@ -86,7 +86,7 @@ public class SparkPlatform {
     private final BackgroundSamplerManager backgroundSamplerManager;
     private final TickHook tickHook;
     private final TickReporter tickReporter;
-    private final TickStatistics tickStatistics;
+    private final SparkTickStatistics tickStatistics;
     private final PingStatistics pingStatistics;
     private final PlatformStatisticsProvider statisticsProvider;
     private final WorldMetricsCollector worldMetricsCollector;
@@ -125,13 +125,9 @@ public class SparkPlatform {
         this.samplerContainer = new SamplerContainer();
         this.backgroundSamplerManager = new BackgroundSamplerManager(this, this.configuration);
 
-        TickStatistics tickStatistics = plugin.createTickStatistics(this.metrics);
         this.tickHook = plugin.createTickHook();
         this.tickReporter = plugin.createTickReporter();
-        if (tickStatistics == null && (this.tickHook != null || this.tickReporter != null)) {
-            tickStatistics = new SparkTickStatistics(this.metrics);
-        }
-        this.tickStatistics = tickStatistics;
+        this.tickStatistics = this.tickHook != null || this.tickReporter != null ? new SparkTickStatistics(this.metrics) : null;
 
         PlayerPingProvider pingProvider = plugin.createPlayerPingProvider();
         this.pingStatistics = pingProvider != null ? new PingStatistics(pingProvider, this.metrics) : null;
@@ -147,12 +143,12 @@ public class SparkPlatform {
             throw new RuntimeException("Platform has already been enabled!");
         }
 
-        if (this.tickHook != null && this.tickStatistics instanceof SparkTickStatistics) {
-            this.tickHook.addCallback((TickHook.Callback) this.tickStatistics);
+        if (this.tickHook != null) {
+            this.tickHook.addCallback(this.tickStatistics);
             this.tickHook.start();
         }
-        if (this.tickReporter != null&& this.tickStatistics instanceof SparkTickStatistics) {
-            this.tickReporter.addCallback((TickReporter.Callback) this.tickStatistics);
+        if (this.tickReporter != null) {
+            this.tickReporter.addCallback(this.tickStatistics);
             this.tickReporter.start();
         }
         if (this.pingStatistics != null) {
@@ -173,7 +169,6 @@ public class SparkPlatform {
         });
 
         this.api = new SparkApi(this);
-        this.plugin.registerApi(this.api);
         SparkApi.register(this.api);
 
         this.backgroundSamplerManager.initialise();
