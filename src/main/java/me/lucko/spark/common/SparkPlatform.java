@@ -116,7 +116,6 @@ public class SparkPlatform {
 
         this.bytebinClient = new BytebinClient(bytebinUrl, "spark-plugin");
         this.bytesocksClient = LegacyBytesocksClientFactory.newClient(bytesocksHost, "spark-plugin");
-        //this.bytesocksClient = BytesocksClient.create(bytesocksHost, "spark-plugin");
         this.trustedKeyStore = new TrustedKeyStore(this.configuration);
 
         this.activityLog = ActivityLog.shared(plugin.getPluginDirectory().resolve("activity.json"));
