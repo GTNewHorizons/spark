@@ -27,18 +27,14 @@ import me.lucko.spark.common.tick.SimpleTickReporter;
 import me.lucko.spark.common.tick.TickReporter;
 
 public class Forge1710TickReporter extends SimpleTickReporter implements TickReporter {
-    private final TickEvent.Type type;
+    // Listens to the one tick event it needs: a TickEvent listener would also run for every player and world tick.
+    private final Object listener;
 
     public Forge1710TickReporter(TickEvent.Type type) {
-        this.type = type;
+        this.listener = type == TickEvent.Type.SERVER ? new ServerTicks(this) : new ClientTicks(this);
     }
 
-    @SubscribeEvent
-    public void onTick(TickEvent e) {
-        if (e.type != this.type) {
-            return;
-        }
-
+    void onTick(TickEvent e) {
         switch (e.phase) {
             case START:
                 onStart();
@@ -53,13 +49,40 @@ public class Forge1710TickReporter extends SimpleTickReporter implements TickRep
 
     @Override
     public void start() {
-        FMLCommonHandler.instance().bus().register(this);
+        FMLCommonHandler.instance().bus().register(this.listener);
     }
 
     @Override
     public void close() {
-        FMLCommonHandler.instance().bus().unregister(this);
+        FMLCommonHandler.instance().bus().unregister(this.listener);
         super.close();
+    }
+
+    // public: FML's generated event handlers call these directly
+    public static final class ServerTicks {
+        private final Forge1710TickReporter reporter;
+
+        ServerTicks(Forge1710TickReporter reporter) {
+            this.reporter = reporter;
+        }
+
+        @SubscribeEvent
+        public void onTick(TickEvent.ServerTickEvent e) {
+            this.reporter.onTick(e);
+        }
+    }
+
+    public static final class ClientTicks {
+        private final Forge1710TickReporter reporter;
+
+        ClientTicks(Forge1710TickReporter reporter) {
+            this.reporter = reporter;
+        }
+
+        @SubscribeEvent
+        public void onTick(TickEvent.ClientTickEvent e) {
+            this.reporter.onTick(e);
+        }
     }
 
 }
