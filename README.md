@@ -92,6 +92,10 @@ Things worth knowing before changing code:
   of the viewer's schema in `src/viewerProto/` (see the comment in `build.gradle.kts`). New fields on viewer messages
   must use numbers from 1000 up. When the viewer changes, refresh that copy from
   [lucko/spark-viewer](https://github.com/lucko/spark-viewer) and follow what the test reports.
+- **Data version**: reports carry `PlatformMetadata.sparknh_data_version` (field 1000) next to upstream's
+  `spark_data_version`, which stays upstream's value. Readers check it to know what sparkNH-only data to expect:
+  0 or missing means upstream data only. When a release adds or changes fields, raise `SPARKNH_DATA_VERSION` in
+  `SparkMetadata` and note what the new value adds in the comment on the field in `spark.proto`.
 - **Upstream sync**: `src/main/java/me/lucko/spark/{api,common}` is upstream's `spark-api`/`spark-common` with GTNH
   changes. Upstream commits can be applied with
   `git format-patch -1 <sha> --stdout -- spark-common spark-api | git apply -p2 --3way` (with `upstream` pointing at lucko/spark).

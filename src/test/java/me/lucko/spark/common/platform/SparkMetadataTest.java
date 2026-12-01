@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.platform;
 
+import me.lucko.spark.proto.SparkProtos;
 import me.lucko.spark.test.plugin.TestCommandSender;
 import me.lucko.spark.test.plugin.TestSparkPlugin;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.Collections;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 public class SparkMetadataTest {
@@ -37,6 +39,19 @@ public class SparkMetadataTest {
         try (TestSparkPlugin plugin = new TestSparkPlugin(directory)) {
             SparkMetadata metadata = SparkMetadata.gather(plugin.platform(), TestCommandSender.INSTANCE.toData(), Collections.emptyMap());
             assertNotNull(metadata);
+        }
+    }
+
+    @Test
+    public void testDataVersions(@TempDir Path directory) {
+        try (TestSparkPlugin plugin = new TestSparkPlugin(directory)) {
+            SparkProtos.HealthMetadata.Builder health = SparkProtos.HealthMetadata.newBuilder();
+            SparkMetadata.gather(plugin.platform(), TestCommandSender.INSTANCE.toData(), Collections.emptyMap()).writeTo(health);
+
+            SparkProtos.PlatformMetadata platform = health.getPlatformMetadata();
+            assertEquals(2, platform.getSparkDataVersion()); // upstream's baseline, unchanged
+            assertEquals(SparkMetadata.SPARKNH_DATA_VERSION, platform.getSparknhDataVersion());
+            assertEquals(1, platform.getSparknhDataVersion());
         }
     }
 
