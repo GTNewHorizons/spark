@@ -31,7 +31,6 @@ import me.lucko.spark.forge.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.command.ICommandSender;
 import net.minecraftforge.client.ClientCommandHandler;
-import net.minecraftforge.common.MinecraftForge;
 
 import java.util.stream.Stream;
 
@@ -40,9 +39,6 @@ public class Forge1710ClientSparkPlugin extends Forge1710SparkPlugin {
     public static void register(Forge1710SparkMod mod) {
         Forge1710ClientSparkPlugin plugin = new Forge1710ClientSparkPlugin(mod, Minecraft.getMinecraft());
         plugin.enable();
-
-        // register listeners
-        MinecraftForge.EVENT_BUS.register(plugin);
 
         // register commands
         ClientCommandHandler.instance.registerCommand(plugin.new VanillaCommand());

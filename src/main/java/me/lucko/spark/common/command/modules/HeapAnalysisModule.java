@@ -101,7 +101,7 @@ public class HeapAnalysisModule implements CommandModule {
                 String key = platform.getBytebinClient().postContent(output, MediaTypes.SPARK_HEAP_MEDIA_TYPE).key();
                 String url = platform.getViewerUrl() + key;
 
-                resp.broadcastPrefixed(text("Heap dump summmary output:", GOLD));
+                resp.broadcastPrefixed(text("Heap dump summary output:", GOLD));
                 resp.broadcast(text()
                         .content(url)
                         .color(GRAY)

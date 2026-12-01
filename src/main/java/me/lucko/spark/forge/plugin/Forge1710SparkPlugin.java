@@ -148,7 +148,7 @@ public abstract class Forge1710SparkPlugin implements SparkPlugin {
 
         @Override
         public List<String> getCommandAliases() {
-            return Collections.singletonList(getCommandName());
+            return Collections.emptyList();
         }
 
         @Override

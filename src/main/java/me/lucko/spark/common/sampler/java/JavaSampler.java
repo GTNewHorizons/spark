@@ -52,7 +52,6 @@ import java.util.function.IntPredicate;
  */
 public class JavaSampler extends AbstractSampler implements Runnable {
 
-    /** The worker pool for inserting stack nodes */
     /** Threads of {@link #workerPool}: a live export running on one of them must not wait for the pool */
     private final Set<Thread> workerThreads = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService workerPool = createWorkerPool();
