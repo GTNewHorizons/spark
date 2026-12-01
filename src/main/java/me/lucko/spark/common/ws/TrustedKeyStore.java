@@ -101,14 +101,19 @@ public class TrustedKeyStore {
      * @param clientId the id of the client that submitted the key
      * @return true if the key was found and trusted
      */
-    public synchronized boolean trustPendingKey(String clientId) {
+    public boolean trustPendingKey(String clientId) {
         PublicKey key = this.remotePendingKeys.remove(clientId);
         if (key == null) {
             return false;
         }
 
-        this.remoteTrustedKeys.add(key);
-        writeTrustedKeys();
+        // the client and the integrated server have stores backed by the same file: keep the keys the other one saved
+        synchronized (TrustedKeyStore.class) {
+            this.remoteTrustedKeys.add(key);
+            this.configuration.load();
+            readTrustedKeys();
+            writeTrustedKeys();
+        }
         return true;
     }
 

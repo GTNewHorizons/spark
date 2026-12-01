@@ -47,4 +47,24 @@ public class TrustedKeyStoreTest {
         TrustedKeyStore restarted = new TrustedKeyStore(new FileConfiguration(file));
         assertTrue(restarted.isKeyTrusted(viewerKey));
     }
+
+    @Test
+    public void testStoresSharingAFileKeepEachOthersKeys(@TempDir Path tempDir) {
+        Path file = tempDir.resolve("config.json");
+        PublicKey clientViewer = ViewerSocketConnection.CRYPTO.generateKeyPair().getPublic();
+        PublicKey serverViewer = ViewerSocketConnection.CRYPTO.generateKeyPair().getPublic();
+
+        // the client and the integrated server, both loaded before either trusts a key
+        TrustedKeyStore client = new TrustedKeyStore(new FileConfiguration(file));
+        TrustedKeyStore server = new TrustedKeyStore(new FileConfiguration(file));
+
+        client.addPendingKey("a", clientViewer);
+        assertTrue(client.trustPendingKey("a"));
+        server.addPendingKey("b", serverViewer);
+        assertTrue(server.trustPendingKey("b"));
+
+        TrustedKeyStore restarted = new TrustedKeyStore(new FileConfiguration(file));
+        assertTrue(restarted.isKeyTrusted(clientViewer));
+        assertTrue(restarted.isKeyTrusted(serverViewer));
+    }
 }
