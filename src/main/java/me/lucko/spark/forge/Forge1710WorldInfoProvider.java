@@ -20,11 +20,13 @@
 
 package me.lucko.spark.forge;
 
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import me.lucko.spark.common.platform.world.AbstractChunkInfo;
 import me.lucko.spark.common.platform.world.CountMap;
+import me.lucko.spark.common.platform.world.TileEntityCounts;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 
 import net.minecraft.client.Minecraft;
@@ -33,6 +35,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
@@ -75,10 +78,11 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
         public ChunksResult<ForgeChunkInfo> pollChunks() {
             ChunksResult<ForgeChunkInfo> data = new ChunksResult<>();
 
+            TileEntityTypes tileEntityTypes = new TileEntityTypes();
             for (WorldServer level : this.server.worldServers) {
                 ArrayList<ForgeChunkInfo> list = new ArrayList<>();
                 for(Chunk chunk : (List<Chunk>)level.theChunkProviderServer.loadedChunks) {
-                    list.add(new ForgeChunkInfo(chunk));
+                    list.add(new ForgeChunkInfo(chunk, tileEntityTypes));
                 }
                 data.put(level.provider.getDimensionName(), list);
             }
@@ -137,8 +141,9 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
             IChunkProvider provider = level.getChunkProvider();
             if(provider instanceof ChunkProviderClient) {
                 List<Chunk> chunks = ReflectionHelper.getPrivateValue(ChunkProviderClient.class, (ChunkProviderClient)provider, "chunkListing", "field_73237_c");
+                TileEntityTypes tileEntityTypes = new TileEntityTypes();
                 for(Chunk chunk : chunks) {
-                    list.add(new ForgeChunkInfo(chunk));
+                    list.add(new ForgeChunkInfo(chunk, tileEntityTypes));
                 }
             }
 
@@ -176,8 +181,9 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
 
     static final class ForgeChunkInfo extends AbstractChunkInfo<Class<? extends Entity>> {
         private final CountMap<Class<? extends Entity>> entityCounts;
+        private final TileEntityCounts tileEntityCounts;
 
-        ForgeChunkInfo(Chunk chunk) {
+        ForgeChunkInfo(Chunk chunk, TileEntityTypes tileEntityTypes) {
             super(chunk.xPosition, chunk.zPosition);
 
             this.entityCounts = new CountMap.Simple<>(new HashMap<>());
@@ -185,6 +191,12 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
                 entityList.forEach(entity -> {
                     this.entityCounts.increment(entity.getClass());
                 });
+            }
+
+            // GTNH: ticking = what World.addTileEntity puts in loadedTileEntityList
+            this.tileEntityCounts = new TileEntityCounts();
+            for (TileEntity tileEntity : chunk.chunkTileEntityMap.values()) {
+                this.tileEntityCounts.add(tileEntityTypes.name(tileEntity), tileEntity.canUpdate());
             }
         }
 
@@ -194,8 +206,35 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
         }
 
         @Override
+        public TileEntityCounts getTileEntityCounts() {
+            return this.tileEntityCounts;
+        }
+
+        @Override
         public String entityTypeName(Class<? extends Entity> type) {
             return (String)EntityList.classToStringMapping.get(type);
+        }
+    }
+
+    /**
+     * GTNH: tile entity type names for {@link TileEntityCounts}: the class name, or the machine for GregTech's.
+     */
+    static final class TileEntityTypes {
+        private static final boolean GREGTECH = Loader.isModLoaded("gregtech");
+        private final Map<Integer, String> gregtech = new HashMap<>(); // meta tile id -> name
+
+        String name(TileEntity tileEntity) {
+            if (GREGTECH) {
+                try {
+                    String name = Forge1710GregTechTypes.name(tileEntity, this.gregtech);
+                    if (name != null) {
+                        return name;
+                    }
+                } catch (RuntimeException e) {
+                    // a broken machine: count it under its class
+                }
+            }
+            return tileEntity.getClass().getName();
         }
     }
 

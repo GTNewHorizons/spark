@@ -29,6 +29,9 @@ What reports show:
 - **Mod list**: reports include the loaded mods. Minecraft, FML, Forge and MCP are flagged built-in, so the viewer
   hides them by default.
 - **World stats** include tile entity counts.
+- **Tile entities by type and chunk**: reports list the tile entity types with the most ticking ones (GregTech
+  machines and pipes by machine, like `gregtech:multimachine.blastfurnace`) and the 32 chunks with the most. Kept to a
+  few KB; spark.lucko.me doesn't show them, [SparkNH-Reader](https://github.com/GTNewHorizons/SparkNH-Reader) does.
 - **Pack version**: the platform shows as "Forge (GTNH 2.8.0)", read from NH Coremod, on spark.lucko.me too.
   Without NH Coremod it stays "Forge".
 

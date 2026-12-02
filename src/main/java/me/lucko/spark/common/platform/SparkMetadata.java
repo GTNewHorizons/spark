@@ -41,7 +41,7 @@ public class SparkMetadata {
 
     private static final int DATA_VERSION = 2;
     /** sparkNH's own data version, see PlatformMetadata.sparknh_data_version in spark.proto (raise it there too) */
-    public static final int SPARKNH_DATA_VERSION = 1;
+    public static final int SPARKNH_DATA_VERSION = 2;
 
     public static SparkMetadata gather(SparkPlatform platform, CommandSender.Data creator, Map<String, GarbageCollectorStatistics> initialGcStats) {
         PlatformMetadata platformMetadata = platform.getPlugin().getPlatformInfo().toData(platform.getPlugin().getVersion(), DATA_VERSION).toProto()

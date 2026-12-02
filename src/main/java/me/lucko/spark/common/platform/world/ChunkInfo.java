@@ -41,4 +41,11 @@ public interface ChunkInfo<E> {
      */
     String entityTypeName(E type);
 
+    /**
+     * GTNH: the chunk's tile entities by type, or null if the platform doesn't count them.
+     */
+    default TileEntityCounts getTileEntityCounts() {
+        return null;
+    }
+
 }

@@ -34,6 +34,8 @@
  * For more details, see https://docs.gradle.org/8.0.1/userguide/java_library_plugin.html#sec:java_library_configurations_graph
  */
 dependencies {
+    // GTNH: names GregTech machines in tile entity counts; optional at runtime (Forge1710GregTechTypes)
+    compileOnly("com.github.GTNewHorizons:GT5-Unofficial:5.09.55.19:dev")
     shadowImplementation("tools.profiler:async-profiler:4.6") // spark native version: 557276c (v4.6)
     shadowImplementation("org.ow2.asm:asm:9.11.1")
     shadowImplementation("net.bytebuddy:byte-buddy-agent:1.14.17")

@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.platform.world;
 
+import me.lucko.spark.proto.SparkProtos.TileEntityStatistics;
 import me.lucko.spark.proto.SparkProtos.WorldStatistics;
 import org.jetbrains.annotations.VisibleForTesting;
 
@@ -72,6 +73,11 @@ public class WorldStatisticsProvider {
 
         stats.setTotalEntities(combinedTotal.get());
         combined.asMap().forEach((key, value) -> stats.putEntityCounts(key, value.get()));
+
+        TileEntityStatistics tileEntities = TileEntityStatisticsBuilder.build(result.getWorlds()); // GTNH
+        if (tileEntities != null) {
+            stats.setTileEntities(tileEntities);
+        }
 
         WorldInfoProvider.GameRulesResult gameRules = this.provider.getGameRules();
         if (gameRules != null) {

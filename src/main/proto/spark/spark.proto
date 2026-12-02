@@ -18,6 +18,7 @@ message PlatformMetadata {
   // spark_data_version stays upstream's, so it remains the baseline. 0 (unset) means upstream spark, or a sparkNH build
   // from before this field: both send exactly upstream's data. Raised by each release that adds or changes fields.
   //   1: this field only, the data is otherwise exactly upstream's
+  //   2: WorldStatistics.tile_entities
   int32 sparknh_data_version = 1000;
 
   // replaced
@@ -166,6 +167,9 @@ message WorldStatistics {
   repeated GameRule game_rules = 4;
   repeated DataPack data_packs = 5;
 
+  // sparkNH: tile entities in the loaded chunks (sparknh_data_version 2)
+  TileEntityStatistics tile_entities = 1000;
+
   message World {
     string name = 1;
     int32 total_entities = 2;
@@ -195,6 +199,39 @@ message WorldStatistics {
     string description = 2;
     string source = 3;
     bool builtin = 4;
+  }
+}
+
+// sparkNH: tile entities in the loaded chunks, kept small: the most common types, and the chunks with the most of them.
+// A type is the tile entity's class name, or "gregtech:<meta name>" for GregTech machines and pipes. Types are listed
+// once in `types` and referred to by index. "Ticking" ones are those the world updates every tick (canUpdate()).
+message TileEntityStatistics {
+  int32 total = 1; // every tile entity, listed types or not
+  int32 ticking = 2;
+  // parallel arrays, most common first: every type a chunk below lists, then others up to a limit
+  repeated string types = 3;
+  repeated int32 type_totals = 4;
+  repeated int32 type_ticking = 5;
+  repeated World worlds = 6;
+  repeated Chunk chunks = 7; // the chunks with the most ticking tile entities, then the most tile entities
+
+  message World {
+    string name = 1;
+    int32 total = 2;
+    int32 ticking = 3;
+    int32 chunks = 4; // loaded chunks holding tile entities
+  }
+
+  message Chunk {
+    int32 world = 1; // index in worlds
+    int32 x = 2;
+    int32 z = 3;
+    int32 total = 4;
+    int32 ticking = 5;
+    // parallel arrays, its biggest types first, up to a limit
+    repeated int32 types = 6; // index in TileEntityStatistics.types
+    repeated int32 type_totals = 7;
+    repeated int32 type_ticking = 8;
   }
 }
 
