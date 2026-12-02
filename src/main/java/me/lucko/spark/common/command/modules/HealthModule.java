@@ -118,7 +118,7 @@ public class HealthModule implements CommandModule {
     @Override
     public void registerCommands(Consumer<Command> consumer) {
         consumer.accept(Command.builder()
-                .aliases("health", "healthreport")
+                .aliases("health", "healthreport", "ht")
                 .allowSubCommand(true)
                 .argumentUsage("show", "memory", null)
                 .argumentUsage("show", "network", null)
