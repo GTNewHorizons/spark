@@ -78,6 +78,9 @@ public class WorldStatisticsProvider {
         if (tileEntities != null) {
             stats.setTileEntities(tileEntities);
         }
+        if (result.getForcedChunks() != null) {
+            stats.setForcedChunks(result.getForcedChunks().toProto());
+        }
 
         WorldInfoProvider.GameRulesResult gameRules = this.provider.getGameRules();
         if (gameRules != null) {

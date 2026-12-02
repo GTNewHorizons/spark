@@ -73,6 +73,7 @@ public interface WorldInfoProvider {
 
     final class ChunksResult<T extends ChunkInfo<?>> {
         private final Map<String, List<T>> worlds = new HashMap<>();
+        private ForcedChunks forcedChunks; // GTNH
 
         public void put(String worldName, List<T> chunks) {
             this.worlds.put(worldName, chunks);
@@ -80,6 +81,14 @@ public interface WorldInfoProvider {
 
         public Map<String, List<T>> getWorlds() {
             return this.worlds;
+        }
+
+        public ForcedChunks getForcedChunks() {
+            return this.forcedChunks;
+        }
+
+        public void setForcedChunks(ForcedChunks forcedChunks) {
+            this.forcedChunks = forcedChunks;
         }
     }
 

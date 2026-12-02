@@ -37,6 +37,8 @@ What reports show:
   code, found from at most 100 stack walks a second. Server worlds only; the reader shows them too.
 - **Slow ticks**: profiles keep the 500 slowest ticks of 50 ms or more, when each ran and how long garbage collection
   paused the game during it, plus counts of all slow ticks by length. A few KB; the reader shows them.
+- **Forced chunks**: world stats count Forge chunk loading tickets and the chunks they force, by mod and world (how
+  many tickets are for players or on entities; player names aren't sent), with up to 1024 chunk coordinates.
 - **Pack version**: the platform shows as "Forge (GTNH 2.8.0)", read from NH Coremod, on spark.lucko.me too.
   Without NH Coremod it stays "Forge".
 

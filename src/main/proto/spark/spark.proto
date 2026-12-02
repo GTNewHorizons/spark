@@ -18,7 +18,7 @@ message PlatformMetadata {
   // spark_data_version stays upstream's, so it remains the baseline. 0 (unset) means upstream spark, or a sparkNH build
   // from before this field: both send exactly upstream's data. Raised by each release that adds or changes fields.
   //   1: this field only, the data is otherwise exactly upstream's
-  //   2: WorldStatistics.tile_entities, SamplerData.chunk_loads, SamplerData.slow_ticks
+  //   2: WorldStatistics.tile_entities, WorldStatistics.forced_chunks, SamplerData.chunk_loads, SamplerData.slow_ticks
   int32 sparknh_data_version = 1000;
 
   // replaced
@@ -169,6 +169,8 @@ message WorldStatistics {
 
   // sparkNH: tile entities in the loaded chunks (sparknh_data_version 2)
   TileEntityStatistics tile_entities = 1000;
+  // sparkNH: chunks kept loaded by Forge chunk loading tickets (sparknh_data_version 2)
+  ForcedChunkStatistics forced_chunks = 1001;
 
   message World {
     string name = 1;
@@ -232,6 +234,26 @@ message TileEntityStatistics {
     repeated int32 types = 6; // index in TileEntityStatistics.types
     repeated int32 type_totals = 7;
     repeated int32 type_ticking = 8;
+  }
+}
+
+// sparkNH: chunks forced loaded through ForgeChunkManager tickets, by the mod holding the ticket and world.
+message ForcedChunkStatistics {
+  int32 tickets = 1; // tickets forcing at least one chunk
+  int32 chunks = 2; // distinct forced chunks, all worlds
+  repeated Entry entries = 3; // most chunks first
+
+  message Entry {
+    string mod = 1; // the mod id the ticket was requested for
+    string world = 2;
+    int32 dimension = 3;
+    int32 tickets = 4;
+    int32 chunks = 5; // distinct chunks its tickets force
+    int32 player_tickets = 6; // of tickets: requested for a player (player names aren't sent)
+    int32 entity_tickets = 7; // of tickets: attached to an entity (a cart, a chunk loader entity)
+    // parallel arrays: chunk coordinates, all of them unless a limit across all entries cut the list short
+    repeated sint32 xs = 8;
+    repeated sint32 zs = 9;
   }
 }
 

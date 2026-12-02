@@ -26,6 +26,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import me.lucko.spark.common.platform.world.AbstractChunkInfo;
 import me.lucko.spark.common.platform.world.CountMap;
+import me.lucko.spark.common.platform.world.ForcedChunks;
 import me.lucko.spark.common.platform.world.TileEntityCounts;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 
@@ -36,10 +37,12 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
+import net.minecraftforge.common.ForgeChunkManager;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -79,15 +82,29 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
             ChunksResult<ForgeChunkInfo> data = new ChunksResult<>();
 
             TileEntityTypes tileEntityTypes = new TileEntityTypes();
+            ForcedChunks forced = new ForcedChunks();
             for (WorldServer level : this.server.worldServers) {
                 ArrayList<ForgeChunkInfo> list = new ArrayList<>();
                 for(Chunk chunk : (List<Chunk>)level.theChunkProviderServer.loadedChunks) {
                     list.add(new ForgeChunkInfo(chunk, tileEntityTypes));
                 }
                 data.put(level.provider.getDimensionName(), list);
+                addForcedChunks(forced, level);
             }
+            data.setForcedChunks(forced);
 
             return data;
+        }
+
+        // GTNH
+        private static void addForcedChunks(ForcedChunks forced, WorldServer level) {
+            String world = level.provider.getDimensionName();
+            int dimension = level.provider.dimensionId;
+            for (Map.Entry<ChunkCoordIntPair, ForgeChunkManager.Ticket> entry : ForgeChunkManager.getPersistentChunksFor(level).entries()) {
+                ForgeChunkManager.Ticket ticket = entry.getValue();
+                boolean onEntity = ticket.getType() == ForgeChunkManager.Type.ENTITY;
+                forced.add(world, dimension, entry.getKey().chunkXPos, entry.getKey().chunkZPos, ticket, ticket.getModId(), ticket.isPlayerTicket(), onEntity);
+            }
         }
 
         @Override
