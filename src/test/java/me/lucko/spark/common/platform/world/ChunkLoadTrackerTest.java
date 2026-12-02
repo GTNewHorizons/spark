@@ -52,6 +52,34 @@ public class ChunkLoadTrackerTest {
     }
 
     @Test
+    public void reloadsFromDiskNameWhatAskedForTheChunk() { // a chunk already saved goes through Forge's chunk IO
+        StackTraceElement[] sync = {
+                frame("me.lucko.spark.forge.Forge1710ChunkLoadListener", "onLoad"),
+                frame("net.minecraft.world.chunk.Chunk", "onChunkLoad"),
+                frame("net.minecraftforge.common.chunkio.ChunkIOProvider", "callStage2"),
+                frame("net.minecraftforge.common.util.AsynchronousExecutor", "skipQueue"),
+                frame("net.minecraftforge.common.util.AsynchronousExecutor", "getSkipQueue"),
+                frame("net.minecraftforge.common.chunkio.ChunkIOExecutor", "syncChunkLoad"),
+                frame("net.minecraft.world.gen.ChunkProviderServer", "loadChunk"),
+                frame("net.minecraft.world.gen.ChunkProviderServer", "provideChunk"),
+                frame("net.minecraft.world.World", "getChunkFromChunkCoords"),
+                frame("appeng.parts.misc.PartStorageBus", "onNeighborChanged"),
+                frame("net.minecraft.server.MinecraftServer", "updateTimeLightAndEntities"),
+        };
+        assertEquals("appeng.parts.misc.PartStorageBus.onNeighborChanged", ChunkLoadTracker.cause(sync));
+        StackTraceElement[] queued = { // a player's: queued, then finished from the tick loop
+                frame("net.minecraft.world.chunk.Chunk", "onChunkLoad"),
+                frame("net.minecraftforge.common.chunkio.ChunkIOProvider", "callStage2"),
+                frame("net.minecraftforge.common.util.AsynchronousExecutor$Task", "finish"),
+                frame("net.minecraftforge.common.util.AsynchronousExecutor", "finishActive"),
+                frame("net.minecraftforge.common.chunkio.ChunkIOExecutor", "tick"),
+                frame("net.minecraft.server.MinecraftServer", "updateTimeLightAndEntities"),
+                frame("net.minecraft.server.MinecraftServer", "tick"),
+        };
+        assertEquals(ChunkLoadTracker.QUEUED, ChunkLoadTracker.cause(queued));
+    }
+
+    @Test
     public void listsChurningChunksWithTheirCauses() {
         ChunkLoadTracker.Session session = this.tracker.startSession();
         for (int i = 0; i < 6; i++) {
@@ -88,14 +116,60 @@ public class ChunkLoadTrackerTest {
     public void walksTheStackALimitedNumberOfTimesASecond() {
         ChunkLoadTracker.Session session = this.tracker.startSession();
         AtomicInteger walks = new AtomicInteger();
-        for (int i = 0; i < ChunkLoadTracker.CAUSES_PER_SECOND + 50; i++) {
+        int perBucket = ChunkLoadTracker.CAUSES_PER_SECOND / 10;
+        for (int i = 0; i < ChunkLoadTracker.CAUSES_PER_SECOND + 50; i++) { // all in one tick
             this.tracker.onLoad(0, "Overworld", 0, 0, () -> "c" + walks.incrementAndGet());
         }
-        assertEquals(ChunkLoadTracker.CAUSES_PER_SECOND, walks.get());
-        this.now.addAndGet(1_000_000_000L);
-        this.tracker.onLoad(0, "Overworld", 0, 0, () -> "c" + walks.incrementAndGet());
-        assertEquals(ChunkLoadTracker.CAUSES_PER_SECOND + 1, walks.get());
-        assertEquals(ChunkLoadTracker.CAUSES_PER_SECOND + 51, session.toProto().getChunks(0).getLoads());
+        assertEquals(perBucket, walks.get());
+        for (int bucket = 0; bucket < 10; bucket++) {
+            this.now.addAndGet(ChunkLoadTracker.CAUSE_BUCKET_NANOS);
+            for (int i = 0; i < 50; i++) {
+                this.tracker.onLoad(0, "Overworld", 0, 0, () -> "c" + walks.incrementAndGet());
+            }
+        }
+        assertEquals(11 * perBucket, walks.get()); // 100 a second
+        assertEquals(ChunkLoadTracker.CAUSES_PER_SECOND + 550, session.toProto().getChunks(0).getLoads());
+    }
+
+    @Test
+    public void countsStartOverEveryHourOfKeptHistory() {
+        ChunkLoadTracker.Session session = this.tracker.startSession(100, 1_000);
+        for (int i = 0; i < ChunkLoadTracker.MIN_LOADS; i++) {
+            load(0, 1, 1, "first.Hour.load");
+        }
+        session.rotate(159, 3_540_000); // not an hour of windows yet
+        load(0, 1, 1, "first.Hour.load");
+        session.rotate(160, 3_601_000);
+        load(0, 1, 1, "second.Hour.load");
+        ChunkLoadStatistics stats = session.toProto();
+        assertEquals(6, stats.getChunks(0).getLoads()); // both hours
+        assertEquals(0, stats.getSince());
+
+        session.rotate(220, 7_201_000);
+        load(0, 1, 1, "third.Hour.load");
+        stats = session.toProto();
+        assertEquals(2, stats.getLoads()); // the first hour is gone
+        assertEquals(3_600_000, stats.getSince());
+        assertEquals(0, stats.getChurningChunks());
+    }
+
+    @Test
+    public void startingOverEndsSaturation() {
+        ChunkLoadTracker.Session session = this.tracker.startSession(0, 0);
+        for (int x = 0; x < ChunkLoadTracker.MAX_TRACKED; x++) {
+            load(0, x, 0, "a");
+            load(0, x, 0, "a");
+        }
+        load(0, 0, 5, "a");
+        assertEquals(1, session.toProto().getUntrackedLoads());
+        session.rotate(60, 3_600_000);
+        session.rotate(120, 7_200_000);
+        for (int i = 0; i < ChunkLoadTracker.MIN_LOADS; i++) {
+            load(0, 0, 5, "new.Machine.scan");
+        }
+        ChunkLoadStatistics stats = session.toProto();
+        assertEquals(0, stats.getUntrackedLoads());
+        assertEquals(5, stats.getChunks(0).getZ());
     }
 
     @Test

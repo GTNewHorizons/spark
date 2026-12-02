@@ -31,6 +31,7 @@ import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.common.sampler.node.exporter.NodeExporter;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.ClassSourceVisitor;
+import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.sampler.window.ProtoTimeEncoder;
 import me.lucko.spark.common.sampler.window.WindowStatisticsCollector;
 import me.lucko.spark.common.util.TimeUtil;
@@ -49,6 +50,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 
@@ -142,12 +144,34 @@ public abstract class AbstractSampler implements Sampler {
     @Override
     public void start() {
         this.startTime = TimeUtil.monotonicCurrentTimeMillis();
+    }
+
+    /**
+     * GTNH: starts counting chunk loads and slow ticks. Subclasses call this last in {@link #start}, once nothing
+     * else can fail, so a failed start leaves nothing registered.
+     */
+    protected void startSparkNHData() {
         ChunkLoadTracker chunkLoadTracker = this.platform.getPlugin().getChunkLoadTracker();
         if (chunkLoadTracker != null) {
-            this.chunkLoads = chunkLoadTracker.startSession();
+            this.chunkLoads = chunkLoadTracker.startSession(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime), this.startTime);
         }
         if (this.platform.getTickReporter() != null) {
             this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime);
+        }
+    }
+
+    /**
+     * GTNH: drops chunk load and slow tick counts along with the windows the profile drops.
+     *
+     * @param predicate true for the windows dropped
+     * @param window the new window
+     */
+    protected void pruneSparkNHData(IntPredicate predicate, int window) {
+        if (this.slowTicks != null) {
+            this.slowTicks.prune(predicate);
+        }
+        if (this.chunkLoads != null) {
+            this.chunkLoads.rotate(window, TimeUtil.monotonicCurrentTimeMillis());
         }
     }
 

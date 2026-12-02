@@ -30,16 +30,19 @@ What reports show:
   hides them by default.
 - **World stats** include tile entity counts.
 - **Tile entities by type and chunk**: reports list the tile entity types with the most ticking ones (GregTech
-  machines and pipes by machine, like `gregtech:multimachine.blastfurnace`) and the 32 chunks with the most. Kept to a
-  few KB; spark.lucko.me doesn't show them, [SparkNH-Reader](https://github.com/GTNewHorizons/SparkNH-Reader) does.
+  machines and pipes by machine, like `gregtech:multimachine.blastfurnace`) and the 32 chunks with the most. A few KB
+  usually, 30 KB at most; spark.lucko.me doesn't show them, [SparkNH-Reader](https://github.com/GTNewHorizons/SparkNH-Reader) does.
 - **Chunk load churn**: profiles count chunk loads per chunk and list the chunks loaded 4 times or more (machines or
   cables reaching into unloaded chunks), with what loaded them: the first method outside Minecraft's and Forge's chunk
-  code, found from at most 100 stack walks a second. Server worlds only; the reader shows them too.
+  code, found from at most 100 stack walks a second. Server worlds only; the reader shows them too. Counts start over
+  every hour of a long profile (like the background profiler's), so they cover the last one to two hours.
 - **Slow ticks**: profiles keep the 500 slowest ticks of 50 ms or more, when each ran and how long garbage collection
-  paused the game during it, plus counts of all slow ticks by length. A few KB; the reader shows them.
+  paused the game during it, plus counts of all slow ticks by length, over the hour of history the profile keeps.
+  A few KB; the reader shows them.
 - **Forced chunks**: world stats count Forge chunk loading tickets and the chunks they force, by mod and world (how
   many tickets are for players or on entities; player names aren't sent), with up to 1024 chunk coordinates.
-- **Pack version**: the platform shows as "Forge (GTNH 2.8.0)", read from NH Coremod, on spark.lucko.me too.
+- **Pack version**: the platform shows as "Forge (GTNH <version>)" on spark.lucko.me too, with the version NH Coremod
+  puts in the window title (`config/DreamCoreMod.properties`; it can lag behind after updating a pack in place).
   Without NH Coremod it stays "Forge".
 
 How it behaves:

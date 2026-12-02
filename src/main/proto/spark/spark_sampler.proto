@@ -32,10 +32,13 @@ message SlowTickStatistics {
   repeated double bucket_bounds = 6; // ms, the first is threshold
   repeated int32 bucket_counts = 7; // slow ticks from each bound up to the next one (the last: and over)
   // parallel arrays: the slowest ticks, in the order they ran
-  repeated int32 starts = 8; // ms since the profile started
+  repeated int64 starts = 8; // ms since the profile started
   repeated float durations = 9; // ms
   // ms of pauses by collectors that stop the game; concurrent collectors' cycles (ZGC, Shenandoah, CMS) aren't counted
   repeated int32 gc_times = 10;
+  // ms since the profile started where these counts begin: 0, or the oldest window the profile still keeps once it
+  // dropped older ones (profiles longer than an hour, like the background profiler's)
+  int64 since = 11;
 }
 
 // sparkNH: chunk loads and unloads in the server's worlds while the profile ran, to find chunks loaded over and over
@@ -47,9 +50,13 @@ message ChunkLoadStatistics {
   int32 min_loads = 4; // a chunk loaded at least this many times is churning
   int32 churning_chunks = 5; // how many there were; the busiest are in chunks
   repeated World worlds = 6;
-  // what loaded them: "class.method" of the first frame outside Minecraft's and Forge's chunk loading code
+  // what loaded them: "class.method" of the first frame outside Minecraft's and Forge's chunk loading code, or a label in
+  // parentheses: "(players, queued load)" for loads Forge queued (only players' loading does), "(other)", "(unknown)"
   repeated string causes = 7;
   repeated Chunk chunks = 8; // churning chunks, most loads first
+  // ms since the profile started where these counts begin: 0, or later once the counts started over. They start over
+  // every hour of windows the profile keeps (the background profiler keeps an hour), so they cover one to two hours.
+  int64 since = 9;
 
   message World {
     string name = 1;

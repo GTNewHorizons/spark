@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.platform.world;
 
+import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.proto.SparkSamplerProtos.ChunkLoadStatistics;
 
 import java.util.ArrayList;
@@ -37,7 +38,7 @@ import java.util.function.Supplier;
  * loads and unloads from the server thread; each sampler counts in its own {@link Session}.
  */
 public final class ChunkLoadTracker {
-    /** A chunk loaded this often in one profile is churning: players alone rarely load one more than a few times. */
+    /** A chunk loaded this often is churning: players alone rarely load one more than a few times in an hour. */
     static final int MIN_LOADS = 4;
     static final int MAX_LISTED = 32;
     static final int MAX_LISTED_CAUSES = 5;
@@ -45,17 +46,22 @@ public final class ChunkLoadTracker {
     static final int MAX_CAUSES = 16;
     /** Chunks counted at once; past it, chunks loaded only once are dropped (world generation, exploring). */
     static final int MAX_TRACKED = 50_000;
-    /** Stack walks for causes, at most this many a second: about 30 µs each on a deep server stack. */
+    /** Stack walks for causes, at most this many a second (about 30 µs each on a deep server stack)... */
     static final int CAUSES_PER_SECOND = 100;
+    /** ...spread out: at most a tenth of them in any 100 ms, so one tick can't take them all. */
+    static final long CAUSE_BUCKET_NANOS = 100_000_000L;
     static final String OTHER = "(other)";
     static final String UNKNOWN = "(unknown)";
+    /** Loads Forge queued and finished at the start of a tick: only players' chunk loading queues them. */
+    static final String QUEUED = "(players, queued load)";
 
     /** Frames of the chunk loading itself, skipped to find what asked for the chunk. */
     private static final String[] LOADING_CODE = {
             "java.", "javax.", "sun.", "jdk.", "com.sun.",
             "me.lucko.spark.",
             "cpw.mods.fml.common.eventhandler.",
-            "net.minecraftforge.common.chunkio.", "net.minecraftforge.event.",
+            "net.minecraftforge.common.chunkio.", "net.minecraftforge.common.util.AsynchronousExecutor",
+            "net.minecraftforge.event.",
             "net.minecraft.world.World", "net.minecraft.world.chunk.", "net.minecraft.world.gen.ChunkProviderServer",
     };
 
@@ -70,9 +76,18 @@ public final class ChunkLoadTracker {
         this.nanoTime = nanoTime;
     }
 
-    /** Starts counting for a new profile; loads go to it until another session starts or it is closed. */
-    public Session startSession() {
-        Session session = new Session();
+    Session startSession() {
+        return startSession(0, 0);
+    }
+
+    /**
+     * Starts counting for a new profile; loads go to it until another session starts or it is closed.
+     *
+     * @param window the profile's first window
+     * @param startTime the profile's start, in ms
+     */
+    public Session startSession(int window, long startTime) {
+        Session session = new Session(window, startTime);
         this.current = session;
         return session;
     }
@@ -100,6 +115,9 @@ public final class ChunkLoadTracker {
     public static String cause(StackTraceElement[] stack) {
         for (StackTraceElement frame : stack) {
             String cls = frame.getClassName();
+            if (cls.startsWith("net.minecraft.server.MinecraftServer")) {
+                return QUEUED; // straight from the tick loop: ChunkIOExecutor.tick finishing queued loads
+            }
             if (!isLoadingCode(cls)) {
                 return cls + "." + frame.getMethodName();
             }
@@ -116,13 +134,21 @@ public final class ChunkLoadTracker {
         return false;
     }
 
+    /**
+     * One profile's counts. They follow the profile's kept history (an hour of windows): every hour the counts start
+     * over, so an export has the last one to two hours.
+     */
     public final class Session {
-        private final Map<Integer, World> worlds = new LinkedHashMap<>();
-        private int tracked;
-        private boolean saturated;
-        private int untrackedLoads;
-        private long secondStart = Long.MIN_VALUE;
-        private int causesThisSecond;
+        private final long startTime;
+        private Counts current;
+        private Counts previous;
+        private long bucket = Long.MIN_VALUE;
+        private int causesThisBucket;
+
+        Session(int window, long startTime) {
+            this.startTime = startTime;
+            this.current = new Counts(window, startTime);
+        }
 
         /** Stops counting: a later export still has what was counted. */
         public void close() {
@@ -131,28 +157,51 @@ public final class ChunkLoadTracker {
             }
         }
 
+        /**
+         * Called as the profile moves to a new window and drops the windows older than its history.
+         *
+         * @param window the new window
+         * @param now the time, in ms
+         */
+        public synchronized void rotate(int window, long now) {
+            if (window - this.current.window >= ProfilingWindowUtils.HISTORY_SIZE) {
+                this.previous = this.current;
+                this.current = new Counts(window, now);
+            }
+        }
+
         synchronized void load(int dimension, String worldName, int x, int z, Supplier<String> cause) {
-            World world = world(dimension, worldName);
+            Counts counts = this.current;
+            World world = counts.world(dimension, worldName);
             world.loads++;
             long key = key(x, z);
             Entry entry = world.chunks.get(key);
             if (entry == null) {
-                if (this.tracked >= MAX_TRACKED && !makeRoom()) {
-                    this.untrackedLoads++;
+                if (counts.tracked >= MAX_TRACKED && !counts.makeRoom()) {
+                    counts.untrackedLoads++;
                     return;
                 }
                 entry = new Entry();
                 world.chunks.put(key, entry);
-                this.tracked++;
+                counts.tracked++;
             }
             entry.loads++;
-            if (entry.loads >= 2 && takeCauseToken()) {
-                entry.addCause(cause.get());
+            if (entry.loads + loadsBefore(dimension, key) >= 2 && takeCauseToken()) {
+                entry.addCause(cause.get(), 1);
             }
         }
 
+        private int loadsBefore(int dimension, long key) {
+            if (this.previous == null) {
+                return 0;
+            }
+            World world = this.previous.worlds.get(dimension);
+            Entry entry = world == null ? null : world.chunks.get(key);
+            return entry == null ? 0 : entry.loads;
+        }
+
         synchronized void unload(int dimension, String worldName, int x, int z) {
-            World world = world(dimension, worldName);
+            World world = this.current.world(dimension, worldName);
             world.unloads++;
             Entry entry = world.chunks.get(key(x, z));
             if (entry != null) {
@@ -160,46 +209,26 @@ public final class ChunkLoadTracker {
             }
         }
 
-        private World world(int dimension, String name) {
-            return this.worlds.computeIfAbsent(dimension, d -> new World(name));
-        }
-
-        /** Drops chunks loaded once; gives up for good when that frees too little (huge churn, unlikely). */
-        private boolean makeRoom() {
-            if (this.saturated) {
-                return false;
-            }
-            for (World world : this.worlds.values()) {
-                Iterator<Entry> it = world.chunks.values().iterator();
-                while (it.hasNext()) {
-                    if (it.next().loads <= 1) {
-                        it.remove();
-                        this.tracked--;
-                    }
-                }
-            }
-            this.saturated = this.tracked >= MAX_TRACKED * 3 / 4;
-            return !this.saturated;
-        }
-
         private boolean takeCauseToken() {
-            long second = ChunkLoadTracker.this.nanoTime.getAsLong() / 1_000_000_000L;
-            if (second != this.secondStart) {
-                this.secondStart = second;
-                this.causesThisSecond = 0;
+            long now = ChunkLoadTracker.this.nanoTime.getAsLong() / CAUSE_BUCKET_NANOS;
+            if (now != this.bucket) {
+                this.bucket = now;
+                this.causesThisBucket = 0;
             }
-            return this.causesThisSecond++ < CAUSES_PER_SECOND;
+            return this.causesThisBucket++ < CAUSES_PER_SECOND / 10;
         }
 
         public synchronized ChunkLoadStatistics toProto() {
+            Counts all = this.previous == null ? this.current : Counts.merge(this.previous, this.current);
             ChunkLoadStatistics.Builder out = ChunkLoadStatistics.newBuilder()
-                    .setUntrackedLoads(this.untrackedLoads)
-                    .setMinLoads(MIN_LOADS);
+                    .setUntrackedLoads(all.untrackedLoads)
+                    .setMinLoads(MIN_LOADS)
+                    .setSince(Math.max(0, all.startTime - this.startTime));
             List<Listed> churning = new ArrayList<>();
             int loads = 0;
             int unloads = 0;
             int worldIndex = 0;
-            for (Map.Entry<Integer, World> e : this.worlds.entrySet()) {
+            for (Map.Entry<Integer, World> e : all.worlds.entrySet()) {
                 World world = e.getValue();
                 out.addWorlds(ChunkLoadStatistics.World.newBuilder()
                         .setName(world.name)
@@ -247,6 +276,57 @@ public final class ChunkLoadTracker {
         return ((long) z << 32) | (x & 0xFFFFFFFFL);
     }
 
+    /** The counts of one stretch of a session, up to an hour. */
+    private static final class Counts {
+        final int window;
+        final long startTime;
+        final Map<Integer, World> worlds = new LinkedHashMap<>();
+        int tracked;
+        boolean saturated;
+        int untrackedLoads;
+
+        Counts(int window, long startTime) {
+            this.window = window;
+            this.startTime = startTime;
+        }
+
+        World world(int dimension, String name) {
+            return this.worlds.computeIfAbsent(dimension, d -> new World(name));
+        }
+
+        /** Drops chunks loaded once; gives up until the counts start over if that frees too little. */
+        boolean makeRoom() {
+            if (this.saturated) {
+                return false;
+            }
+            for (World world : this.worlds.values()) {
+                Iterator<Entry> it = world.chunks.values().iterator();
+                while (it.hasNext()) {
+                    if (it.next().loads <= 1) {
+                        it.remove();
+                        this.tracked--;
+                    }
+                }
+            }
+            this.saturated = this.tracked >= MAX_TRACKED * 3 / 4;
+            return !this.saturated;
+        }
+
+        static Counts merge(Counts older, Counts newer) {
+            Counts out = new Counts(older.window, older.startTime);
+            out.untrackedLoads = older.untrackedLoads + newer.untrackedLoads;
+            for (Counts counts : new Counts[]{older, newer}) {
+                for (Map.Entry<Integer, World> e : counts.worlds.entrySet()) {
+                    World world = out.world(e.getKey(), e.getValue().name);
+                    world.loads += e.getValue().loads;
+                    world.unloads += e.getValue().unloads;
+                    e.getValue().chunks.forEach((key, entry) -> world.chunks.computeIfAbsent(key, k -> new Entry()).add(entry));
+                }
+            }
+            return out;
+        }
+    }
+
     private static final class World {
         final String name;
         final Map<Long, Entry> chunks = new HashMap<>();
@@ -263,11 +343,17 @@ public final class ChunkLoadTracker {
         int unloads;
         final Map<String, Integer> causes = new HashMap<>(4);
 
-        void addCause(String cause) {
+        void addCause(String cause, int count) {
             if (this.causes.size() >= MAX_CAUSES && !this.causes.containsKey(cause)) {
                 cause = OTHER;
             }
-            this.causes.merge(cause, 1, Integer::sum);
+            this.causes.merge(cause, count, Integer::sum);
+        }
+
+        void add(Entry other) {
+            this.loads += other.loads;
+            this.unloads += other.unloads;
+            other.causes.forEach(this::addCause);
         }
     }
 

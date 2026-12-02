@@ -121,6 +121,7 @@ public class AsyncSampler extends AbstractSampler {
 
         recordInitialGcStats();
         scheduleTimeout();
+        startSparkNHData(); // GTNH
     }
 
     private void rotateProfilerJob() {
@@ -160,6 +161,7 @@ public class AsyncSampler extends AbstractSampler {
                 IntPredicate predicate = ProfilingWindowUtils.keepHistoryBefore(window);
                 this.dataAggregator.pruneData(predicate);
                 this.windowStatisticsCollector.pruneStatistics(predicate);
+                pruneSparkNHData(predicate, window); // GTNH
 
                 this.scheduler.execute(this::processWindowRotate);
             }

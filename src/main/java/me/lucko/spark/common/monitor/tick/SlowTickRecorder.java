@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.monitor.tick;
 
+import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.tick.TickReporter;
 import me.lucko.spark.common.util.TimeUtil;
 import me.lucko.spark.proto.SparkSamplerProtos.SlowTickStatistics;
@@ -30,16 +31,20 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
+import java.util.TreeMap;
+import java.util.function.IntPredicate;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
 /**
- * GTNH: keeps a profile's slowest ticks, with the time garbage collection stopped the game in each.
+ * GTNH: keeps a profile's slowest ticks, with the time garbage collection stopped the game in each. Counted per
+ * profiling window, so they are dropped along with the profile's older windows.
  */
 public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     public static final double THRESHOLD = 50; // ms: longer than a tick at 20 TPS
     public static final int MAX_LISTED = 500;
     static final double[] BUCKET_BOUNDS = {THRESHOLD, 100, 200, 500, 1000, 5000};
+    private static final Comparator<Tick> BY_DURATION = Comparator.comparingDouble((Tick t) -> t.duration);
 
     private static final List<GarbageCollectorMXBean> PAUSING_COLLECTORS = ManagementFactory.getGarbageCollectorMXBeans().stream()
             .filter(bean -> pauses(bean.getName()))
@@ -50,12 +55,9 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     private final LongSupplier clock;
     private final LongSupplier gcTime;
 
-    private final PriorityQueue<Tick> slowest = new PriorityQueue<>(Comparator.comparingDouble((Tick t) -> t.duration));
-    private final int[] bucketCounts = new int[BUCKET_BOUNDS.length];
-    private int ticks;
-    private int slowTicks;
-    private double slowTime;
-    private double slowGcTime;
+    private final TreeMap<Integer, Window> windows = new TreeMap<>();
+    private Window lastWindow;
+    private boolean pruned;
     private long gcAtTickStart = -1;
 
     SlowTickRecorder(TickReporter reporter, long startTime, LongSupplier clock, LongSupplier gcTime) {
@@ -93,27 +95,32 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     public synchronized void onTick(double duration) {
         long gcAtStart = this.gcAtTickStart;
         this.gcAtTickStart = -1;
-        this.ticks++;
+        long end = this.clock.getAsLong();
+        int id = ProfilingWindowUtils.monotonicTimeToWindow(end);
+        Window window = this.lastWindow;
+        if (window == null || window.id != id) {
+            window = this.windows.computeIfAbsent(id, Window::new);
+            this.lastWindow = window;
+        }
+        window.ticks++;
         if (duration < THRESHOLD) {
             return;
         }
-
         int gc = gcAtStart < 0 ? 0 : (int) (this.gcTime.getAsLong() - gcAtStart);
-        int start = (int) (this.clock.getAsLong() - this.startTime - (long) duration);
-        this.slowTicks++;
-        this.slowTime += duration;
-        this.slowGcTime += gc;
-        int bucket = 0;
-        while (bucket + 1 < BUCKET_BOUNDS.length && duration >= BUCKET_BOUNDS[bucket + 1]) {
-            bucket++;
-        }
-        this.bucketCounts[bucket]++;
+        // a profile can start during a slow tick: count that tick from the start
+        long start = Math.max(0, end - this.startTime - (long) duration);
+        window.add(new Tick(start, (float) duration, gc));
+    }
 
-        if (this.slowest.size() < MAX_LISTED) {
-            this.slowest.add(new Tick(start, (float) duration, gc));
-        } else if (duration > this.slowest.peek().duration) {
-            this.slowest.poll();
-            this.slowest.add(new Tick(start, (float) duration, gc));
+    /**
+     * Drops the windows the profile drops.
+     *
+     * @param predicate true for the windows to drop
+     */
+    public synchronized void prune(IntPredicate predicate) {
+        if (this.windows.keySet().removeIf(predicate::test)) {
+            this.pruned = true;
+            this.lastWindow = null;
         }
     }
 
@@ -123,29 +130,87 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     }
 
     public synchronized SlowTickStatistics toProto() {
+        int ticks = 0;
+        int slowTicks = 0;
+        double slowTime = 0;
+        double slowGcTime = 0;
+        int[] bucketCounts = new int[BUCKET_BOUNDS.length];
+        PriorityQueue<Tick> slowest = new PriorityQueue<>(BY_DURATION);
+        for (Window window : this.windows.values()) {
+            ticks += window.ticks;
+            slowTicks += window.slowTicks;
+            slowTime += window.slowTime;
+            slowGcTime += window.slowGcTime;
+            for (int i = 0; i < bucketCounts.length; i++) {
+                bucketCounts[i] += window.bucketCounts[i];
+            }
+            for (Tick tick : window.slowest) {
+                keepSlowest(slowest, tick);
+            }
+        }
+
         SlowTickStatistics.Builder proto = SlowTickStatistics.newBuilder()
                 .setThreshold(THRESHOLD)
-                .setTicks(this.ticks)
-                .setSlowTicks(this.slowTicks)
-                .setSlowTime(this.slowTime)
-                .setSlowGcTime(this.slowGcTime);
-        for (int i = 0; i < BUCKET_BOUNDS.length; i++) {
-            proto.addBucketBounds(BUCKET_BOUNDS[i]).addBucketCounts(this.bucketCounts[i]);
+                .setTicks(ticks)
+                .setSlowTicks(slowTicks)
+                .setSlowTime(slowTime)
+                .setSlowGcTime(slowGcTime);
+        if (this.pruned && !this.windows.isEmpty()) {
+            long windowStart = (long) this.windows.firstKey() * ProfilingWindowUtils.WINDOW_SIZE_MILLIS - ProfilingWindowUtils.WINDOW_ADJUSTMENT_MILLIS;
+            proto.setSince(Math.max(0, windowStart - this.startTime));
         }
-        List<Tick> listed = new ArrayList<>(this.slowest);
-        listed.sort(Comparator.comparingInt(t -> t.start));
+        for (int i = 0; i < BUCKET_BOUNDS.length; i++) {
+            proto.addBucketBounds(BUCKET_BOUNDS[i]).addBucketCounts(bucketCounts[i]);
+        }
+        List<Tick> listed = new ArrayList<>(slowest);
+        listed.sort(Comparator.comparingLong(t -> t.start));
         for (Tick tick : listed) {
             proto.addStarts(tick.start).addDurations(tick.duration).addGcTimes(tick.gc);
         }
         return proto.build();
     }
 
+    private static void keepSlowest(PriorityQueue<Tick> slowest, Tick tick) {
+        if (slowest.size() < MAX_LISTED) {
+            slowest.add(tick);
+        } else if (tick.duration > slowest.peek().duration) {
+            slowest.poll();
+            slowest.add(tick);
+        }
+    }
+
+    private static final class Window {
+        final int id;
+        final PriorityQueue<Tick> slowest = new PriorityQueue<>(BY_DURATION);
+        final int[] bucketCounts = new int[BUCKET_BOUNDS.length];
+        int ticks;
+        int slowTicks;
+        double slowTime;
+        double slowGcTime;
+
+        Window(int id) {
+            this.id = id;
+        }
+
+        void add(Tick tick) {
+            this.slowTicks++;
+            this.slowTime += tick.duration;
+            this.slowGcTime += tick.gc;
+            int bucket = 0;
+            while (bucket + 1 < BUCKET_BOUNDS.length && tick.duration >= BUCKET_BOUNDS[bucket + 1]) {
+                bucket++;
+            }
+            this.bucketCounts[bucket]++;
+            keepSlowest(this.slowest, tick);
+        }
+    }
+
     private static final class Tick {
-        final int start;
+        final long start;
         final float duration;
         final int gc;
 
-        Tick(int start, float duration, int gc) {
+        Tick(long start, float duration, int gc) {
             this.start = start;
             this.duration = duration;
             this.gc = gc;

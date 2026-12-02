@@ -237,18 +237,20 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
      * GTNH: tile entity type names for {@link TileEntityCounts}: the class name, or the machine for GregTech's.
      */
     static final class TileEntityTypes {
-        private static final boolean GREGTECH = Loader.isModLoaded("gregtech");
-        private final Map<Integer, String> gregtech = new HashMap<>(); // meta tile id -> name
+        private static volatile boolean gregtech = Loader.isModLoaded("gregtech");
+        private final Map<Integer, String> gregtechNames = new HashMap<>(); // meta tile id -> name
 
         String name(TileEntity tileEntity) {
-            if (GREGTECH) {
+            if (gregtech) {
                 try {
-                    String name = Forge1710GregTechTypes.name(tileEntity, this.gregtech);
+                    String name = Forge1710GregTechTypes.name(tileEntity, this.gregtechNames);
                     if (name != null) {
                         return name;
                     }
                 } catch (RuntimeException e) {
                     // a broken machine: count it under its class
+                } catch (LinkageError e) {
+                    gregtech = false; // a GregTech whose API moved: name its machines by class from now on
                 }
             }
             return tileEntity.getClass().getName();

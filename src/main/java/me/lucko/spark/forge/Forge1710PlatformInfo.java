@@ -58,7 +58,8 @@ public class Forge1710PlatformInfo implements PlatformInfo {
         return "Forge (GTNH " + packVersion.trim() + ")";
     }
 
-    // Same as GTNHLib's ResourcePackUpdateChecker: NH Coremod 2.9.26+ loads the pack builder's version into
+    // Same as GTNHLib's ResourcePackUpdateChecker: NH Coremod 2.9.26+ loads the window title's version from
+    // config/DreamCoreMod.properties (written by the pack builder, editable, kept on in-place updates) into
     // DreamCoreMod; older ones only have the major.minor line in Refstrings.
     private static String readPackVersion() {
         String version = readStaticString("com.dreammaster.coremod.DreamCoreMod", "displayedModpackVersion");

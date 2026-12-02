@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.monitor.tick;
 
+import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.tick.TickReporter;
 import me.lucko.spark.proto.SparkSamplerProtos.SlowTickStatistics;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,8 @@ public class SlowTickRecorderTest {
         assertEquals(SlowTickRecorder.THRESHOLD, stats.getBucketBounds(0), 1e-9);
         assertEquals(Arrays.asList(120f, 60f, 6000f), stats.getDurationsList());
         assertEquals(Arrays.asList(70, 0, 0), stats.getGcTimesList());
-        assertEquals(Arrays.asList(20, 189, 249), stats.getStartsList()); // ms since the profile started
+        assertEquals(Arrays.asList(20L, 189L, 249L), stats.getStartsList()); // ms since the profile started
+        assertEquals(0, stats.getSince());
     }
 
     @Test
@@ -70,6 +72,26 @@ public class SlowTickRecorderTest {
         for (int i = 1; i < stats.getStartsCount(); i++) {
             assertTrue(stats.getStarts(i - 1) < stats.getStarts(i));
         }
+    }
+
+    @Test
+    public void aProfileStartedDuringASlowTickCountsItFromTheStart() {
+        this.recorder.onTick(120); // the profile started 10 ms before the tick ended
+        assertEquals(Arrays.asList(0L), this.recorder.toProto().getStartsList());
+    }
+
+    @Test
+    public void dropsTheWindowsTheProfileDrops() {
+        tick(300, 0);
+        this.now.addAndGet(2 * 3_600_000L);
+        tick(80, 0);
+        int kept = ProfilingWindowUtils.monotonicTimeToWindow(this.now.get());
+        this.recorder.prune(window -> window < kept);
+        SlowTickStatistics stats = this.recorder.toProto();
+        assertEquals(1, stats.getSlowTicks());
+        assertEquals(Arrays.asList(80f), stats.getDurationsList());
+        long since = stats.getSince();
+        assertTrue(since > 2 * 3_600_000L - 60_000 && since <= 2 * 3_600_000L + 300, since + "");
     }
 
     @Test
