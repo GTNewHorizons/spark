@@ -33,9 +33,11 @@ What reports show:
   machines and pipes by machine, like `gregtech:multimachine.blastfurnace`) and the 32 chunks with the most. A few KB
   usually, 30 KB at most; spark.lucko.me doesn't show them, [SparkNH-Reader](https://github.com/GTNewHorizons/SparkNH-Reader) does.
 - **Chunk load churn**: profiles count chunk loads per chunk and list the chunks loaded 4 times or more (machines or
-  cables reaching into unloaded chunks), with what loaded them: the first method outside Minecraft's and Forge's chunk
-  code, found from at most 100 stack walks a second. Server worlds only; the reader shows them too. Counts start over
-  every hour of a long profile (like the background profiler's), so they cover the last one to two hours.
+  cables reaching into unloaded chunks), with what loaded them (the first method outside Minecraft's and Forge's chunk
+  code, found from at most 100 stack walks a second), and with what queued their unloads (a world save, the last
+  player leaving, a mod), sampled the same way through a wrapper around each world's unload queue (vanilla's or
+  Hodgepodge's). Server worlds only; the reader shows them too. Counts start over every hour of a long profile (like
+  the background profiler's), so they cover the last one to two hours.
 - **Slow ticks**: profiles keep the 500 slowest ticks of 50 ms or more, when each ran and how long garbage collection
   paused the game during it, plus counts of all slow ticks by length, over the hour of history the profile keeps.
   A few KB; the reader shows them.

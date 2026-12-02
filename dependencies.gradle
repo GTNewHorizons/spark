@@ -67,6 +67,7 @@ dependencies {
     }
 
     compileOnly("com.google.code.gson:gson:2.7")
+    compileOnly("it.unimi.dsi:fastutil:8.5.18") // GTNHExtLib's, for Hodgepodge's unload queue
     compileOnly("com.google.guava:guava:19.0")
     compileOnly("org.checkerframework:checker-qual:3.44.0")
     compileOnly("org.jetbrains:annotations:24.1.0")
@@ -76,6 +77,7 @@ dependencies {
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.11.0-M2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.0-M2")
     testImplementation("com.google.code.gson:gson:2.7")
+    testImplementation("it.unimi.dsi:fastutil:8.5.18")
     testImplementation("com.google.guava:guava:19.0")
     testImplementation("org.checkerframework:checker-qual:3.44.0")
     testImplementation("net.kyori:adventure-text-serializer-ansi:4.17.0") {

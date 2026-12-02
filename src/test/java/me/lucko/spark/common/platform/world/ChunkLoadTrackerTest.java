@@ -113,6 +113,40 @@ public class ChunkLoadTrackerTest {
     }
 
     @Test
+    public void unloadCauseIsWhatQueuedTheUnload() {
+        StackTraceElement[] stack = {
+                frame("java.lang.Thread", "getStackTrace"),
+                frame("me.lucko.spark.common.platform.world.FastutilUnloadQueue", "add"),
+                frame("it.unimi.dsi.fastutil.longs.AbstractLongCollection", "add"),
+                frame("net.minecraft.world.gen.ChunkProviderServer", "func_73241_b"),
+                frame("net.minecraft.world.WorldServer", "func_73044_a"),
+                frame("net.minecraft.server.MinecraftServer", "func_71217_p"),
+        };
+        assertEquals("net.minecraft.world.WorldServer.func_73044_a", ChunkLoadTracker.unloadCause(stack));
+        assertEquals(ChunkLoadTracker.UNKNOWN, ChunkLoadTracker.unloadCause(Arrays.copyOf(stack, 4)));
+    }
+
+    @Test
+    public void listsWhatQueuedTheUnloadsOfChunksLoadedTwiceOrMore() {
+        ChunkLoadTracker.Session session = this.tracker.startSession();
+        this.tracker.onUnloadQueued(0, 3, -2, () -> "never.Loaded.chunk");
+        for (int i = 0; i < ChunkLoadTracker.MIN_LOADS; i++) {
+            load(0, 3, -2, "b.Cable.update");
+            this.tracker.onUnloadQueued(0, 3, -2, () -> "a.Save.unload"); // the first, after one load, isn't sampled
+            this.tracker.onUnload(0, "Overworld", 3, -2);
+        }
+        this.tracker.onUnloadQueued(5, 3, -2, () -> "other.World.unload");
+
+        ChunkLoadStatistics stats = session.toProto();
+        ChunkLoadStatistics.Chunk chunk = stats.getChunks(0);
+        assertEquals("b.Cable.update", stats.getCauses(chunk.getCauses(0)));
+        assertEquals(1, chunk.getUnloadCausesCount());
+        assertEquals("a.Save.unload", stats.getCauses(chunk.getUnloadCauses(0)));
+        assertEquals(Arrays.asList(ChunkLoadTracker.MIN_LOADS - 1), chunk.getUnloadCauseCountsList());
+        assertEquals(2, stats.getCausesCount());
+    }
+
+    @Test
     public void walksTheStackALimitedNumberOfTimesASecond() {
         ChunkLoadTracker.Session session = this.tracker.startSession();
         AtomicInteger walks = new AtomicInteger();

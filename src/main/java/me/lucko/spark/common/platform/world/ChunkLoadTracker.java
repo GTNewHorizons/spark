@@ -34,8 +34,9 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * GTNH: counts chunk loads per chunk while a profile runs, to find chunks loaded over and over. The platform reports
- * loads and unloads from the server thread; each sampler counts in its own {@link Session}.
+ * GTNH: counts chunk loads per chunk while a profile runs, to find chunks loaded over and over, with what loaded them
+ * and what queued their unloads. The platform reports from the server thread; each sampler counts in its own
+ * {@link Session}.
  */
 public final class ChunkLoadTracker {
     /** A chunk loaded this often is churning: players alone rarely load one more than a few times in an hour. */
@@ -46,7 +47,7 @@ public final class ChunkLoadTracker {
     static final int MAX_CAUSES = 16;
     /** Chunks counted at once; past it, chunks loaded only once are dropped (world generation, exploring). */
     static final int MAX_TRACKED = 50_000;
-    /** Stack walks for causes, at most this many a second (about 30 µs each on a deep server stack)... */
+    /** Stack walks for load causes, and as many for unload causes, at most this many a second (about 30 µs each)... */
     static final int CAUSES_PER_SECOND = 100;
     /** ...spread out: at most a tenth of them in any 100 ms, so one tick can't take them all. */
     static final long CAUSE_BUCKET_NANOS = 100_000_000L;
@@ -63,6 +64,13 @@ public final class ChunkLoadTracker {
             "net.minecraftforge.common.chunkio.", "net.minecraftforge.common.util.AsynchronousExecutor",
             "net.minecraftforge.event.",
             "net.minecraft.world.World", "net.minecraft.world.chunk.", "net.minecraft.world.gen.ChunkProviderServer",
+    };
+    /** Frames of queueing an unload, skipped to find what asked for it. */
+    private static final String[] QUEUEING_CODE = {
+            "java.", "javax.", "sun.", "jdk.",
+            "me.lucko.spark.",
+            "it.unimi.dsi.fastutil.",
+            "net.minecraft.world.gen.ChunkProviderServer",
     };
 
     private final LongSupplier nanoTime;
@@ -111,6 +119,18 @@ public final class ChunkLoadTracker {
         }
     }
 
+    /**
+     * A chunk was queued to unload (it unloads at a later tick, unless something asks for it first).
+     *
+     * @param cause what queued it, see {@link #unloadCause}; only called for some
+     */
+    public void onUnloadQueued(int dimension, int x, int z, Supplier<String> cause) {
+        Session session = this.current;
+        if (session != null) {
+            session.unloadQueued(dimension, x, z, cause);
+        }
+    }
+
     /** "class.method" of the first frame outside the chunk loading code. */
     public static String cause(StackTraceElement[] stack) {
         for (StackTraceElement frame : stack) {
@@ -118,15 +138,25 @@ public final class ChunkLoadTracker {
             if (cls.startsWith("net.minecraft.server.MinecraftServer")) {
                 return QUEUED; // straight from the tick loop: ChunkIOExecutor.tick finishing queued loads
             }
-            if (!isLoadingCode(cls)) {
+            if (!startsWithAny(cls, LOADING_CODE)) {
                 return cls + "." + frame.getMethodName();
             }
         }
         return UNKNOWN;
     }
 
-    private static boolean isLoadingCode(String cls) {
-        for (String prefix : LOADING_CODE) {
+    /** "class.method" of the first frame outside the unload queue code. */
+    public static String unloadCause(StackTraceElement[] stack) {
+        for (StackTraceElement frame : stack) {
+            if (!startsWithAny(frame.getClassName(), QUEUEING_CODE)) {
+                return frame.getClassName() + "." + frame.getMethodName();
+            }
+        }
+        return UNKNOWN;
+    }
+
+    private static boolean startsWithAny(String cls, String[] prefixes) {
+        for (String prefix : prefixes) {
             if (cls.startsWith(prefix)) {
                 return true;
             }
@@ -142,8 +172,8 @@ public final class ChunkLoadTracker {
         private final long startTime;
         private Counts current;
         private Counts previous;
-        private long bucket = Long.MIN_VALUE;
-        private int causesThisBucket;
+        private final Tokens loadTokens = new Tokens();
+        private final Tokens unloadTokens = new Tokens();
 
         Session(int window, long startTime) {
             this.startTime = startTime;
@@ -186,8 +216,8 @@ public final class ChunkLoadTracker {
                 counts.tracked++;
             }
             entry.loads++;
-            if (entry.loads + loadsBefore(dimension, key) >= 2 && takeCauseToken()) {
-                entry.addCause(cause.get(), 1);
+            if (entry.loads + loadsBefore(dimension, key) >= 2 && this.loadTokens.take()) {
+                entry.causes.add(cause.get(), 1);
             }
         }
 
@@ -209,13 +239,29 @@ public final class ChunkLoadTracker {
             }
         }
 
-        private boolean takeCauseToken() {
-            long now = ChunkLoadTracker.this.nanoTime.getAsLong() / CAUSE_BUCKET_NANOS;
-            if (now != this.bucket) {
-                this.bucket = now;
-                this.causesThisBucket = 0;
+        /** Only for chunks loaded twice or more: the ones that may churn. */
+        synchronized void unloadQueued(int dimension, int x, int z, Supplier<String> cause) {
+            World world = this.current.worlds.get(dimension);
+            long key = key(x, z);
+            Entry entry = world == null ? null : world.chunks.get(key);
+            if (entry != null && entry.loads + loadsBefore(dimension, key) >= 2 && this.unloadTokens.take()) {
+                entry.unloadCauses.add(cause.get(), 1);
             }
-            return this.causesThisBucket++ < CAUSES_PER_SECOND / 10;
+        }
+
+        /** Limits stack walks: a tenth of a second's worth per 100 ms. */
+        private final class Tokens {
+            private long bucket = Long.MIN_VALUE;
+            private int taken;
+
+            boolean take() {
+                long now = ChunkLoadTracker.this.nanoTime.getAsLong() / CAUSE_BUCKET_NANOS;
+                if (now != this.bucket) {
+                    this.bucket = now;
+                    this.taken = 0;
+                }
+                return this.taken++ < CAUSES_PER_SECOND / 10;
+            }
         }
 
         public synchronized ChunkLoadStatistics toProto() {
@@ -255,21 +301,26 @@ public final class ChunkLoadTracker {
                         .setZ((int) (listed.key >> 32))
                         .setLoads(listed.entry.loads)
                         .setUnloads(listed.entry.unloads);
-                List<Map.Entry<String, Integer>> causes = new ArrayList<>(listed.entry.causes.entrySet());
-                causes.sort(Map.Entry.<String, Integer>comparingByValue().reversed());
-                for (Map.Entry<String, Integer> cause : causes.subList(0, Math.min(MAX_LISTED_CAUSES, causes.size()))) {
-                    Integer index = causeIndex.get(cause.getKey());
-                    if (index == null) {
-                        index = causeIndex.size();
-                        causeIndex.put(cause.getKey(), index);
-                        out.addCauses(cause.getKey());
-                    }
-                    chunk.addCauses(index).addCauseCounts(cause.getValue());
+                for (Map.Entry<String, Integer> cause : listed.entry.causes.top()) {
+                    chunk.addCauses(causeIndex(out, causeIndex, cause.getKey())).addCauseCounts(cause.getValue());
+                }
+                for (Map.Entry<String, Integer> cause : listed.entry.unloadCauses.top()) {
+                    chunk.addUnloadCauses(causeIndex(out, causeIndex, cause.getKey())).addUnloadCauseCounts(cause.getValue());
                 }
                 out.addChunks(chunk);
             }
             return out.build();
         }
+    }
+
+    private static int causeIndex(ChunkLoadStatistics.Builder out, Map<String, Integer> causeIndex, String cause) {
+        Integer index = causeIndex.get(cause);
+        if (index == null) {
+            index = causeIndex.size();
+            causeIndex.put(cause, index);
+            out.addCauses(cause);
+        }
+        return index;
     }
 
     private static long key(int x, int z) {
@@ -341,19 +392,32 @@ public final class ChunkLoadTracker {
     private static final class Entry {
         int loads;
         int unloads;
-        final Map<String, Integer> causes = new HashMap<>(4);
-
-        void addCause(String cause, int count) {
-            if (this.causes.size() >= MAX_CAUSES && !this.causes.containsKey(cause)) {
-                cause = OTHER;
-            }
-            this.causes.merge(cause, count, Integer::sum);
-        }
+        final Causes causes = new Causes();
+        final Causes unloadCauses = new Causes();
 
         void add(Entry other) {
             this.loads += other.loads;
             this.unloads += other.unloads;
-            other.causes.forEach(this::addCause);
+            other.causes.counts.forEach(this.causes::add);
+            other.unloadCauses.counts.forEach(this.unloadCauses::add);
+        }
+    }
+
+    private static final class Causes {
+        final Map<String, Integer> counts = new HashMap<>(4);
+
+        void add(String cause, int count) {
+            if (this.counts.size() >= MAX_CAUSES && !this.counts.containsKey(cause)) {
+                cause = OTHER;
+            }
+            this.counts.merge(cause, count, Integer::sum);
+        }
+
+        /** The most counted, most first. */
+        List<Map.Entry<String, Integer>> top() {
+            List<Map.Entry<String, Integer>> causes = new ArrayList<>(this.counts.entrySet());
+            causes.sort(Map.Entry.<String, Integer>comparingByValue().reversed());
+            return causes.subList(0, Math.min(MAX_LISTED_CAUSES, causes.size()));
         }
     }
 

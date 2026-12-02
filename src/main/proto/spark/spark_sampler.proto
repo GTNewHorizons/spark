@@ -42,7 +42,8 @@ message SlowTickStatistics {
 }
 
 // sparkNH: chunk loads and unloads in the server's worlds while the profile ran, to find chunks loaded over and over
-// (machines or cables touching unloaded chunks). Kept small: only the chunks loaded the most, and their main causes.
+// (machines or cables touching unloaded chunks). Kept small: only the chunks loaded the most, with their main causes:
+// what loaded them, and what queued them to unload.
 message ChunkLoadStatistics {
   int32 loads = 1;
   int32 unloads = 2;
@@ -50,8 +51,9 @@ message ChunkLoadStatistics {
   int32 min_loads = 4; // a chunk loaded at least this many times is churning
   int32 churning_chunks = 5; // how many there were; the busiest are in chunks
   repeated World worlds = 6;
-  // what loaded them: "class.method" of the first frame outside Minecraft's and Forge's chunk loading code, or a label in
-  // parentheses: "(players, queued load)" for loads Forge queued (only players' loading does), "(other)", "(unknown)"
+  // what loaded them or queued their unload: "class.method" of the first frame outside Minecraft's and Forge's chunk
+  // loading code, or a label in parentheses: "(players, queued load)" for loads Forge queued (only players' loading
+  // does), "(other)", "(unknown)"
   repeated string causes = 7;
   repeated Chunk chunks = 8; // churning chunks, most loads first
   // ms since the profile started where these counts begin: 0, or later once the counts started over. They start over
@@ -74,6 +76,9 @@ message ChunkLoadStatistics {
     // parallel arrays, most first: causes are sampled (loads after the first, a limited number per second)
     repeated int32 causes = 6; // index in ChunkLoadStatistics.causes
     repeated int32 cause_counts = 7;
+    // what queued the chunk to unload, sampled the same way; empty when the server's unload queue could not be watched
+    repeated int32 unload_causes = 8; // index in ChunkLoadStatistics.causes
+    repeated int32 unload_cause_counts = 9;
   }
 }
 

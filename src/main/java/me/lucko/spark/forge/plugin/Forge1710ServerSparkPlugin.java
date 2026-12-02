@@ -37,6 +37,7 @@ import me.lucko.spark.forge.*;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
 
 import java.util.List;
@@ -60,6 +61,9 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
 
         FMLCommonHandler.instance().bus().register(plugin);
         MinecraftForge.EVENT_BUS.register(plugin.chunkLoadListener);
+        for (WorldServer world : event.getServer().worldServers) {
+            plugin.chunkLoadListener.watchUnloadQueue(world);
+        }
 
         // register commands & permissions
         event.registerServerCommand(plugin.new VanillaCommand());
