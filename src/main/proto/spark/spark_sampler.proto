@@ -16,6 +16,41 @@ message SamplerData {
   repeated int32 time_windows = 6;
   map<int32, WindowStatistics> time_window_statistics = 7;
   SocketChannelInfo channel_info = 8;
+
+  // sparkNH: chunk loads while the profile ran (sparknh_data_version 2)
+  ChunkLoadStatistics chunk_loads = 1000;
+}
+
+// sparkNH: chunk loads and unloads in the server's worlds while the profile ran, to find chunks loaded over and over
+// (machines or cables touching unloaded chunks). Kept small: only the chunks loaded the most, and their main causes.
+message ChunkLoadStatistics {
+  int32 loads = 1;
+  int32 unloads = 2;
+  int32 untracked_loads = 3; // in loads, but not counted per chunk: past the limit of chunks tracked at once
+  int32 min_loads = 4; // a chunk loaded at least this many times is churning
+  int32 churning_chunks = 5; // how many there were; the busiest are in chunks
+  repeated World worlds = 6;
+  // what loaded them: "class.method" of the first frame outside Minecraft's and Forge's chunk loading code
+  repeated string causes = 7;
+  repeated Chunk chunks = 8; // churning chunks, most loads first
+
+  message World {
+    string name = 1;
+    int32 dimension = 2;
+    int32 loads = 3;
+    int32 unloads = 4;
+  }
+
+  message Chunk {
+    int32 world = 1; // index in worlds
+    int32 x = 2;
+    int32 z = 3;
+    int32 loads = 4;
+    int32 unloads = 5;
+    // parallel arrays, most first: causes are sampled (loads after the first, a limited number per second)
+    repeated int32 causes = 6; // index in ChunkLoadStatistics.causes
+    repeated int32 cause_counts = 7;
+  }
 }
 
 message SamplerMetadata {

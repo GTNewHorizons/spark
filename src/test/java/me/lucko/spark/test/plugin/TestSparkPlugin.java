@@ -24,6 +24,7 @@ import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.SparkPlugin;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.platform.PlatformInfo;
+import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.util.SparkScheduledThreadPoolExecutor;
 import me.lucko.spark.common.util.classfinder.ClassFinder;
@@ -47,6 +48,7 @@ public class TestSparkPlugin implements SparkPlugin, AutoCloseable {
     private final Map<String, String> props;
 
     private final SparkPlatform platform;
+    private final ChunkLoadTracker chunkLoadTracker = new ChunkLoadTracker();
 
     public TestSparkPlugin(Path directory, Map<String, String> config) {
         this.directory = directory;
@@ -135,6 +137,11 @@ public class TestSparkPlugin implements SparkPlugin, AutoCloseable {
                 return null;
             }
         };
+    }
+
+    @Override
+    public ChunkLoadTracker getChunkLoadTracker() {
+        return this.chunkLoadTracker;
     }
 
     @Override

@@ -32,6 +32,9 @@ What reports show:
 - **Tile entities by type and chunk**: reports list the tile entity types with the most ticking ones (GregTech
   machines and pipes by machine, like `gregtech:multimachine.blastfurnace`) and the 32 chunks with the most. Kept to a
   few KB; spark.lucko.me doesn't show them, [SparkNH-Reader](https://github.com/GTNewHorizons/SparkNH-Reader) does.
+- **Chunk load churn**: profiles count chunk loads per chunk and list the chunks loaded 4 times or more (machines or
+  cables reaching into unloaded chunks), with what loaded them: the first method outside Minecraft's and Forge's chunk
+  code, found from at most 100 stack walks a second. Server worlds only; the reader shows them too.
 - **Pack version**: the platform shows as "Forge (GTNH 2.8.0)", read from NH Coremod, on spark.lucko.me too.
   Without NH Coremod it stays "Forge".
 

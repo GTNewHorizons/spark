@@ -24,6 +24,7 @@ import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
 import me.lucko.spark.common.platform.SparkMetadata;
+import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.common.sampler.node.exporter.NodeExporter;
@@ -85,6 +86,9 @@ public abstract class AbstractSampler implements Sampler {
     /** Set by the first {@link #stop}: a timeout and a stop command can race */
     private final AtomicBoolean stopped = new AtomicBoolean(false);
 
+    /** GTNH: chunk loads while this sampler runs, null if the platform doesn't report them */
+    private ChunkLoadTracker.Session chunkLoads;
+
     /** A set of viewer sockets linked to the sampler */
     protected List<SamplerViewerSocket> viewerSockets = new CopyOnWriteArrayList<>();
 
@@ -136,6 +140,10 @@ public abstract class AbstractSampler implements Sampler {
     @Override
     public void start() {
         this.startTime = TimeUtil.monotonicCurrentTimeMillis();
+        ChunkLoadTracker chunkLoadTracker = this.platform.getPlugin().getChunkLoadTracker();
+        if (chunkLoadTracker != null) {
+            this.chunkLoads = chunkLoadTracker.startSession();
+        }
     }
 
     /**
@@ -150,6 +158,9 @@ public abstract class AbstractSampler implements Sampler {
     @Override
     public void stop(boolean cancelled) {
         this.windowStatisticsCollector.stop();
+        if (this.chunkLoads != null) {
+            this.chunkLoads.close();
+        }
         for (SamplerViewerSocket viewerSocket : this.viewerSockets) {
             viewerSocket.processSamplerStopped(this);
         }
@@ -246,5 +257,9 @@ public abstract class AbstractSampler implements Sampler {
         }
 
         classSourceVisitor.exportToProto(proto);
+
+        if (this.chunkLoads != null) {
+            proto.setChunkLoads(this.chunkLoads.toProto());
+        }
     }
 }
