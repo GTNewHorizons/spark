@@ -35,6 +35,8 @@ What reports show:
 - **Chunk load churn**: profiles count chunk loads per chunk and list the chunks loaded 4 times or more (machines or
   cables reaching into unloaded chunks), with what loaded them: the first method outside Minecraft's and Forge's chunk
   code, found from at most 100 stack walks a second. Server worlds only; the reader shows them too.
+- **Slow ticks**: profiles keep the 500 slowest ticks of 50 ms or more, when each ran and how long garbage collection
+  paused the game during it, plus counts of all slow ticks by length. A few KB; the reader shows them.
 - **Pack version**: the platform shows as "Forge (GTNH 2.8.0)", read from NH Coremod, on spark.lucko.me too.
   Without NH Coremod it stays "Forge".
 

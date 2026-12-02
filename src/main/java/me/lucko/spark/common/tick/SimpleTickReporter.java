@@ -29,6 +29,7 @@ public abstract class SimpleTickReporter extends AbstractTickReporter {
             return;
         }
 
+        onTickStart();
         this.start = System.nanoTime();
     }
 

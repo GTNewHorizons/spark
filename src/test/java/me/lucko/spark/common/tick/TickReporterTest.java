@@ -72,12 +72,24 @@ public class TickReporterTest {
         };
 
         List<Double> durations = new ArrayList<>();
-        TickReporter.Callback callback = durations::add;
+        List<String> starts = new ArrayList<>();
+        TickReporter.Callback callback = new TickReporter.Callback() {
+            @Override
+            public void onTick(double duration) {
+                durations.add(duration);
+            }
+
+            @Override
+            public void onTickStart() {
+                starts.add("start");
+            }
+        };
 
         reporter.addCallback(callback);
 
         reporter.onStart();
         assertEquals(0, durations.size());
+        assertEquals(1, starts.size());
 
         try {
             Thread.sleep(10);

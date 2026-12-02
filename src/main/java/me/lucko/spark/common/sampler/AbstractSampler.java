@@ -23,6 +23,7 @@ package me.lucko.spark.common.sampler;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
+import me.lucko.spark.common.monitor.tick.SlowTickRecorder;
 import me.lucko.spark.common.platform.SparkMetadata;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
@@ -88,6 +89,7 @@ public abstract class AbstractSampler implements Sampler {
 
     /** GTNH: chunk loads while this sampler runs, null if the platform doesn't report them */
     private ChunkLoadTracker.Session chunkLoads;
+    private SlowTickRecorder slowTicks;
 
     /** A set of viewer sockets linked to the sampler */
     protected List<SamplerViewerSocket> viewerSockets = new CopyOnWriteArrayList<>();
@@ -144,6 +146,9 @@ public abstract class AbstractSampler implements Sampler {
         if (chunkLoadTracker != null) {
             this.chunkLoads = chunkLoadTracker.startSession();
         }
+        if (this.platform.getTickReporter() != null) {
+            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime);
+        }
     }
 
     /**
@@ -160,6 +165,9 @@ public abstract class AbstractSampler implements Sampler {
         this.windowStatisticsCollector.stop();
         if (this.chunkLoads != null) {
             this.chunkLoads.close();
+        }
+        if (this.slowTicks != null) {
+            this.slowTicks.close();
         }
         for (SamplerViewerSocket viewerSocket : this.viewerSockets) {
             viewerSocket.processSamplerStopped(this);
@@ -260,6 +268,9 @@ public abstract class AbstractSampler implements Sampler {
 
         if (this.chunkLoads != null) {
             proto.setChunkLoads(this.chunkLoads.toProto());
+        }
+        if (this.slowTicks != null) {
+            proto.setSlowTicks(this.slowTicks.toProto());
         }
     }
 }

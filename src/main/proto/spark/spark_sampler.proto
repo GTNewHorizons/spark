@@ -19,6 +19,23 @@ message SamplerData {
 
   // sparkNH: chunk loads while the profile ran (sparknh_data_version 2)
   ChunkLoadStatistics chunk_loads = 1000;
+  SlowTickStatistics slow_ticks = 1001;
+}
+
+// sparkNH: ticks of threshold ms or more while the profile ran
+message SlowTickStatistics {
+  double threshold = 1; // ms
+  int32 ticks = 2; // all ticks
+  int32 slow_ticks = 3; // all slow ticks; the slowest are listed below
+  double slow_time = 4; // ms, summed over all slow ticks
+  double slow_gc_time = 5; // ms of GC pauses during slow ticks
+  repeated double bucket_bounds = 6; // ms, the first is threshold
+  repeated int32 bucket_counts = 7; // slow ticks from each bound up to the next one (the last: and over)
+  // parallel arrays: the slowest ticks, in the order they ran
+  repeated int32 starts = 8; // ms since the profile started
+  repeated float durations = 9; // ms
+  // ms of pauses by collectors that stop the game; concurrent collectors' cycles (ZGC, Shenandoah, CMS) aren't counted
+  repeated int32 gc_times = 10;
 }
 
 // sparkNH: chunk loads and unloads in the server's worlds while the profile ran, to find chunks loaded over and over

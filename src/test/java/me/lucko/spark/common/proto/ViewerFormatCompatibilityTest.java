@@ -112,6 +112,7 @@ public class ViewerFormatCompatibilityTest {
                     .classSourceLookup(() -> ClassSourceLookup.create(plugin.platform()));
             SparkSamplerProtos.SamplerData data = sampler.toProto(plugin.platform(), exportProps);
             assertEquals(1, data.getChunkLoads().getChunksCount()); // sparkNH's own data, fed while sampling
+            assertEquals(1, data.getSlowTicks().getSlowTicks());
 
             assertReadableByViewer(".spark.SamplerData", data,
                     "threads.children", "metadata.platform", "metadata.platformStatistics", "metadata.systemStatistics", "timeWindowStatistics");
@@ -158,6 +159,8 @@ public class ViewerFormatCompatibilityTest {
             for (int i = 0; i < 5; i++) {
                 plugin.getChunkLoadTracker().onLoad(0, "Overworld", 3, -2, () -> "com.example.mod.Machine.scan");
             }
+            plugin.tickReporter().tick(30);
+            plugin.tickReporter().tick(80);
             sampler.getFuture().join();
             return sampler;
         } finally {
