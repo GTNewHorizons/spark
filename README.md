@@ -29,6 +29,8 @@ What reports show:
 - **Mod list**: reports include the loaded mods. Minecraft, FML, Forge and MCP are flagged built-in, so the viewer
   hides them by default.
 - **World stats** include tile entity counts.
+- **Pack version**: the platform shows as "Forge (GTNH 2.8.0)", read from NH Coremod, on spark.lucko.me too.
+  Without NH Coremod it stays "Forge".
 
 How it behaves:
 
