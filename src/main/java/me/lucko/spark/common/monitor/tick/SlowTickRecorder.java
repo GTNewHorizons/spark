@@ -54,21 +54,26 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     private final long startTime;
     private final LongSupplier clock;
     private final LongSupplier gcTime;
+    private final boolean perWindow;
 
     private final TreeMap<Integer, Window> windows = new TreeMap<>();
     private Window lastWindow;
     private boolean pruned;
     private long gcAtTickStart = -1;
 
-    SlowTickRecorder(TickReporter reporter, long startTime, LongSupplier clock, LongSupplier gcTime) {
+    SlowTickRecorder(TickReporter reporter, long startTime, LongSupplier clock, LongSupplier gcTime, boolean perWindow) {
         this.reporter = reporter;
+        this.perWindow = perWindow;
         this.startTime = startTime;
         this.clock = clock;
         this.gcTime = gcTime;
     }
 
-    public static SlowTickRecorder start(TickReporter reporter, long startTime) {
-        SlowTickRecorder recorder = new SlowTickRecorder(reporter, startTime, TimeUtil::monotonicCurrentTimeMillis, SlowTickRecorder::pauseTime);
+    /**
+     * @param perWindow false for a profile that keeps every window: its ticks are kept as one
+     */
+    public static SlowTickRecorder start(TickReporter reporter, long startTime, boolean perWindow) {
+        SlowTickRecorder recorder = new SlowTickRecorder(reporter, startTime, TimeUtil::monotonicCurrentTimeMillis, SlowTickRecorder::pauseTime, perWindow);
         reporter.addCallback(recorder);
         return recorder;
     }
@@ -96,7 +101,7 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         long gcAtStart = this.gcAtTickStart;
         this.gcAtTickStart = -1;
         long end = this.clock.getAsLong();
-        int id = ProfilingWindowUtils.monotonicTimeToWindow(end);
+        int id = this.perWindow ? ProfilingWindowUtils.monotonicTimeToWindow(end) : 0;
         Window window = this.lastWindow;
         if (window == null || window.id != id) {
             window = this.windows.computeIfAbsent(id, Window::new);
@@ -122,6 +127,10 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
             this.pruned = true;
             this.lastWindow = null;
         }
+    }
+
+    synchronized int windowCount() {
+        return this.windows.size();
     }
 
     @Override

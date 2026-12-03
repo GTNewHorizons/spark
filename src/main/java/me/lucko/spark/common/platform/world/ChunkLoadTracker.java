@@ -207,13 +207,11 @@ public final class ChunkLoadTracker {
             long key = key(x, z);
             Entry entry = world.chunks.get(key);
             if (entry == null) {
-                if (counts.tracked >= MAX_TRACKED && !counts.makeRoom()) {
+                entry = newEntry(world, key);
+                if (entry == null) {
                     counts.untrackedLoads++;
                     return;
                 }
-                entry = new Entry();
-                world.chunks.put(key, entry);
-                counts.tracked++;
             }
             entry.loads++;
             if (entry.loads + loadsBefore(dimension, key) >= 2 && this.loadTokens.take()) {
@@ -221,19 +219,30 @@ public final class ChunkLoadTracker {
             }
         }
 
-        private int loadsBefore(int dimension, long key) {
-            if (this.previous == null) {
-                return 0;
+        /** Null when the counts are full. */
+        private Entry newEntry(World world, long key) {
+            Counts counts = this.current;
+            if (counts.tracked >= MAX_TRACKED && !counts.makeRoom()) {
+                return null;
             }
-            World world = this.previous.worlds.get(dimension);
-            Entry entry = world == null ? null : world.chunks.get(key);
-            return entry == null ? 0 : entry.loads;
+            Entry entry = new Entry();
+            world.chunks.put(key, entry);
+            counts.tracked++;
+            return entry;
+        }
+
+        private int loadsBefore(int dimension, long key) {
+            return this.previous == null ? 0 : loads(this.previous.worlds.get(dimension), key);
         }
 
         synchronized void unload(int dimension, String worldName, int x, int z) {
             World world = this.current.world(dimension, worldName);
             world.unloads++;
-            Entry entry = world.chunks.get(key(x, z));
+            long key = key(x, z);
+            Entry entry = world.chunks.get(key);
+            if (entry == null && loadsBefore(dimension, key) > 0) { // counts started over since its last load
+                entry = newEntry(world, key);
+            }
             if (entry != null) {
                 entry.unloads++;
             }
@@ -241,12 +250,20 @@ public final class ChunkLoadTracker {
 
         /** Only for chunks loaded twice or more: the ones that may churn. */
         synchronized void unloadQueued(int dimension, int x, int z, Supplier<String> cause) {
-            World world = this.current.worlds.get(dimension);
             long key = key(x, z);
+            World world = this.current.worlds.get(dimension);
             Entry entry = world == null ? null : world.chunks.get(key);
-            if (entry != null && entry.loads + loadsBefore(dimension, key) >= 2 && this.unloadTokens.take()) {
-                entry.unloadCauses.add(cause.get(), 1);
+            int loads = (entry == null ? 0 : entry.loads) + loadsBefore(dimension, key);
+            if (loads < 2 || !this.unloadTokens.take()) {
+                return;
             }
+            if (entry == null) { // loaded before the counts started over
+                entry = newEntry(this.current.world(dimension, this.previous.worlds.get(dimension).name), key);
+                if (entry == null) {
+                    return;
+                }
+            }
+            entry.unloadCauses.add(cause.get(), 1);
         }
 
         /** Limits stack walks: a tenth of a second's worth per 100 ms. */
@@ -264,8 +281,14 @@ public final class ChunkLoadTracker {
             }
         }
 
-        public synchronized ChunkLoadStatistics toProto() {
-            Counts all = this.previous == null ? this.current : Counts.merge(this.previous, this.current);
+        public ChunkLoadStatistics toProto() {
+            Counts previous;
+            Counts current;
+            synchronized (this) { // the server thread waits on this lock: copy only what may be listed
+                previous = this.previous;
+                current = this.current.copyForExport(previous);
+            }
+            Counts all = previous == null ? current : Counts.merge(previous, current); // previous no longer changes
             ChunkLoadStatistics.Builder out = ChunkLoadStatistics.newBuilder()
                     .setUntrackedLoads(all.untrackedLoads)
                     .setMinLoads(MIN_LOADS)
@@ -323,6 +346,11 @@ public final class ChunkLoadTracker {
         return index;
     }
 
+    private static int loads(World world, long key) {
+        Entry entry = world == null ? null : world.chunks.get(key);
+        return entry == null ? 0 : entry.loads;
+    }
+
     private static long key(int x, int z) {
         return ((long) z << 32) | (x & 0xFFFFFFFFL);
     }
@@ -353,14 +381,37 @@ public final class ChunkLoadTracker {
             for (World world : this.worlds.values()) {
                 Iterator<Entry> it = world.chunks.values().iterator();
                 while (it.hasNext()) {
-                    if (it.next().loads <= 1) {
+                    Entry entry = it.next();
+                    if (entry.loads <= 1) {
                         it.remove();
                         this.tracked--;
+                        this.untrackedLoads += entry.loads;
                     }
                 }
             }
             this.saturated = this.tracked >= MAX_TRACKED * 3 / 4;
             return !this.saturated;
+        }
+
+        /** World totals, and only the chunks that may list once merged with {@code previous}. */
+        Counts copyForExport(Counts previous) {
+            Counts out = new Counts(this.window, this.startTime);
+            out.untrackedLoads = this.untrackedLoads;
+            for (Map.Entry<Integer, World> e : this.worlds.entrySet()) {
+                World world = e.getValue();
+                World copy = out.world(e.getKey(), world.name);
+                copy.loads = world.loads;
+                copy.unloads = world.unloads;
+                World before = previous == null ? null : previous.worlds.get(e.getKey());
+                world.chunks.forEach((key, entry) -> {
+                    if (entry.loads + loads(before, key) >= MIN_LOADS) {
+                        Entry kept = new Entry();
+                        kept.add(entry);
+                        copy.chunks.put(key, kept);
+                    }
+                });
+            }
+            return out;
         }
 
         static Counts merge(Counts older, Counts newer) {

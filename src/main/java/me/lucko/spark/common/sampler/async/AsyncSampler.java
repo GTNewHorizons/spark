@@ -109,8 +109,7 @@ public class AsyncSampler extends AbstractSampler {
         this.currentJob = job;
 
         // rotate the sampler job to put data into a new window
-        boolean shouldNotRotate = this.sampleCollector instanceof SampleCollector.Allocation && ((SampleCollector.Allocation) this.sampleCollector).isLiveOnly();
-        if (!shouldNotRotate) {
+        if (rotatesWindows()) {
             this.scheduler.scheduleAtFixedRate(
                     this::rotateProfilerJob,
                     ProfilingWindowUtils.WINDOW_SIZE_SECONDS,
@@ -122,6 +121,11 @@ public class AsyncSampler extends AbstractSampler {
         recordInitialGcStats();
         scheduleTimeout();
         startSparkNHData(); // GTNH
+    }
+
+    @Override
+    protected boolean rotatesWindows() {
+        return !(this.sampleCollector instanceof SampleCollector.Allocation && ((SampleCollector.Allocation) this.sampleCollector).isLiveOnly());
     }
 
     private void rotateProfilerJob() {

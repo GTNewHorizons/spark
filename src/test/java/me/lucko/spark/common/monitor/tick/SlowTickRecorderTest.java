@@ -36,7 +36,7 @@ public class SlowTickRecorderTest {
 
     private final AtomicLong now = new AtomicLong(1000);
     private final AtomicLong gc = new AtomicLong();
-    private final SlowTickRecorder recorder = new SlowTickRecorder(new NoReporter(), 1000, this.now::get, this.gc::get);
+    private final SlowTickRecorder recorder = new SlowTickRecorder(new NoReporter(), 1000, this.now::get, this.gc::get, true);
 
     @Test
     public void recordsSlowTicksWithTheirGcPauses() {
@@ -92,6 +92,17 @@ public class SlowTickRecorderTest {
         assertEquals(Arrays.asList(80f), stats.getDurationsList());
         long since = stats.getSince();
         assertTrue(since > 2 * 3_600_000L - 60_000 && since <= 2 * 3_600_000L + 300, since + "");
+    }
+
+    @Test
+    public void aProfileThatKeepsEveryWindowKeepsOne() { // live-only allocation profiles never drop windows
+        SlowTickRecorder recorder = new SlowTickRecorder(new NoReporter(), 1000, this.now::get, this.gc::get, false);
+        for (int i = 0; i < 120; i++) {
+            this.now.addAndGet(60_000);
+            recorder.onTick(80);
+        }
+        assertEquals(1, recorder.windowCount());
+        assertEquals(120, recorder.toProto().getSlowTicks());
     }
 
     @Test

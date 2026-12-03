@@ -232,7 +232,7 @@ public class ChunkLoadTrackerTest {
             load(0, x, 0, "explorer"); // world generation: every chunk once
         }
         ChunkLoadStatistics stats = session.toProto();
-        assertEquals(0, stats.getUntrackedLoads());
+        assertEquals(ChunkLoadTracker.MAX_TRACKED - 1, stats.getUntrackedLoads()); // the dropped loads
         assertEquals(1, stats.getChurningChunks());
         assertEquals(-1, stats.getChunks(0).getX());
 
@@ -244,6 +244,40 @@ public class ChunkLoadTrackerTest {
         load(0, 0, 2, "a");
         load(0, 1, 2, "a");
         assertEquals(2, busy.toProto().getUntrackedLoads());
+    }
+
+    @Test
+    public void aChunkDroppedWhenFullStartsOverAndItsLoadsCountAsUntracked() {
+        ChunkLoadTracker.Session session = this.tracker.startSession();
+        load(0, -5, -5, "a");
+        for (int x = 0; x < ChunkLoadTracker.MAX_TRACKED; x++) {
+            load(0, x, 0, "explorer");
+        }
+        for (int i = 0; i < ChunkLoadTracker.MIN_LOADS - 1; i++) {
+            load(0, -5, -5, "a");
+        }
+        ChunkLoadStatistics stats = session.toProto();
+        assertEquals(ChunkLoadTracker.MAX_TRACKED, stats.getUntrackedLoads());
+        assertEquals(0, stats.getChurningChunks());
+        assertEquals(ChunkLoadTracker.MAX_TRACKED + ChunkLoadTracker.MIN_LOADS, stats.getLoads());
+    }
+
+    @Test
+    public void unloadsAfterTheCountsStartOverStayWithTheChunk() {
+        ChunkLoadTracker.Session session = this.tracker.startSession(100, 1_000);
+        for (int i = 0; i < ChunkLoadTracker.MIN_LOADS; i++) {
+            load(0, 2, 2, "b.Cable.update");
+        }
+        session.rotate(160, 3_601_000);
+        this.tracker.onUnloadQueued(0, 2, 2, () -> "a.Save.unload");
+        this.tracker.onUnload(0, "Overworld", 2, 2);
+        this.tracker.onUnload(0, "Overworld", 9, 9); // never loaded
+
+        ChunkLoadStatistics stats = session.toProto();
+        ChunkLoadStatistics.Chunk chunk = stats.getChunks(0);
+        assertEquals(2, stats.getUnloads());
+        assertEquals(1, chunk.getUnloads());
+        assertEquals("a.Save.unload", stats.getCauses(chunk.getUnloadCauses(0)));
     }
 
     @Test

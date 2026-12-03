@@ -156,8 +156,15 @@ public abstract class AbstractSampler implements Sampler {
             this.chunkLoads = chunkLoadTracker.startSession(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime), this.startTime);
         }
         if (this.platform.getTickReporter() != null) {
-            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime);
+            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows());
         }
+    }
+
+    /**
+     * GTNH: false for a profile that keeps every window, which never calls {@link #pruneSparkNHData}.
+     */
+    protected boolean rotatesWindows() {
+        return true;
     }
 
     /**

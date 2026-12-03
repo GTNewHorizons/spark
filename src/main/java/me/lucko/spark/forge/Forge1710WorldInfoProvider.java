@@ -128,6 +128,9 @@ public abstract class Forge1710WorldInfoProvider implements WorldInfoProvider {
         // GTNH
         @Override
         public WorldObjects pollWorldObjects() {
+            if (!this.server.isDedicatedServer()) {
+                return null; // the client's copies share these classes, so the histogram would show them as kept alive
+            }
             WorldObjects objects = new WorldObjects();
             knownClasses(objects);
             objects.knownWorld(WorldServer.class);
