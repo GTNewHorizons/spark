@@ -281,6 +281,27 @@ public class ChunkLoadTrackerTest {
     }
 
     @Test
+    public void makingRoomKeepsChunksLoadedBeforeTheCountsStartedOver() {
+        ChunkLoadTracker.Session session = this.tracker.startSession(100, 1_000);
+        for (int i = 0; i < ChunkLoadTracker.MIN_LOADS; i++) {
+            load(0, 2, 2, "b.Cable.update");
+        }
+        session.rotate(160, 3_601_000);
+        this.tracker.onUnloadQueued(0, 2, 2, () -> "a.Save.unload");
+        this.tracker.onUnload(0, "Overworld", 2, 2);
+        for (int x = 0; x < ChunkLoadTracker.MAX_TRACKED; x++) {
+            load(0, x, 0, "explorer");
+        }
+
+        ChunkLoadStatistics stats = session.toProto();
+        ChunkLoadStatistics.Chunk chunk = stats.getChunks(0);
+        assertEquals(2, chunk.getX());
+        assertEquals(1, chunk.getUnloads());
+        assertEquals("a.Save.unload", stats.getCauses(chunk.getUnloadCauses(0)));
+        assertEquals(ChunkLoadTracker.MAX_TRACKED - 1, stats.getUntrackedLoads());
+    }
+
+    @Test
     public void staysSmall() { // 1000 churning chunks, each with its own causes
         ChunkLoadTracker.Session session = this.tracker.startSession();
         for (int c = 0; c < 1000; c++) {

@@ -222,7 +222,7 @@ public final class ChunkLoadTracker {
         /** Null when the counts are full. */
         private Entry newEntry(World world, long key) {
             Counts counts = this.current;
-            if (counts.tracked >= MAX_TRACKED && !counts.makeRoom()) {
+            if (counts.tracked >= MAX_TRACKED && !counts.makeRoom(this.previous)) {
                 return null;
             }
             Entry entry = new Entry();
@@ -373,16 +373,21 @@ public final class ChunkLoadTracker {
             return this.worlds.computeIfAbsent(dimension, d -> new World(name));
         }
 
-        /** Drops chunks loaded once; gives up until the counts start over if that frees too little. */
-        boolean makeRoom() {
+        /**
+         * Drops chunks loaded once, counting {@code previous}'s loads too; gives up until the counts start over if
+         * that frees too little.
+         */
+        boolean makeRoom(Counts previous) {
             if (this.saturated) {
                 return false;
             }
-            for (World world : this.worlds.values()) {
-                Iterator<Entry> it = world.chunks.values().iterator();
+            for (Map.Entry<Integer, World> w : this.worlds.entrySet()) {
+                World before = previous == null ? null : previous.worlds.get(w.getKey());
+                Iterator<Map.Entry<Long, Entry>> it = w.getValue().chunks.entrySet().iterator();
                 while (it.hasNext()) {
-                    Entry entry = it.next();
-                    if (entry.loads <= 1) {
+                    Map.Entry<Long, Entry> chunk = it.next();
+                    Entry entry = chunk.getValue();
+                    if (entry.loads + loads(before, chunk.getKey()) <= 1) {
                         it.remove();
                         this.tracked--;
                         this.untrackedLoads += entry.loads;
