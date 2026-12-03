@@ -37,21 +37,30 @@ public final class WorldObjects {
     private final Map<String, Integer> chunks = new TreeMap<>();
     private final Map<String, Integer> worlds = new TreeMap<>();
 
-    /** Lists a tile entity class with a count of 0 if the worlds hold none, so it can still be compared. */
+    /**
+     * Lists a tile entity class with a count of 0 if the worlds hold none, so it can still be compared. Null is
+     * skipped: a mod can register a tile entity with a null class, and the registry's HashMap takes it.
+     */
     public void knownTileEntity(Class<?> type) {
-        this.tileEntities.putIfAbsent(type.getName(), 0);
+        known(this.tileEntities, type);
     }
 
     public void knownEntity(Class<?> type) {
-        this.entities.putIfAbsent(type.getName(), 0);
+        known(this.entities, type);
     }
 
     public void knownChunk(Class<?> type) {
-        this.chunks.putIfAbsent(type.getName(), 0);
+        known(this.chunks, type);
     }
 
     public void knownWorld(Class<?> type) {
-        this.worlds.putIfAbsent(type.getName(), 0);
+        known(this.worlds, type);
+    }
+
+    private static void known(Map<String, Integer> counts, Class<?> type) {
+        if (type != null) {
+            counts.putIfAbsent(type.getName(), 0);
+        }
     }
 
     public void addTileEntity(Class<?> type) {

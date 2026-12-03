@@ -70,6 +70,17 @@ public class WorldObjectsTest {
         assertTrue(objects.toProto().getTileEntitiesList().isEmpty());
     }
 
+    @Test
+    public void skipsANullRegisteredClass() { // a mod registered a tile entity with a null class
+        WorldObjects objects = new WorldObjects();
+        objects.knownTileEntity(null);
+        objects.knownEntity(null);
+        objects.knownTileEntity(String.class);
+
+        assertEquals(1, objects.toProto().getTileEntitiesCount());
+        assertTrue(objects.toProto().getEntitiesList().isEmpty());
+    }
+
     private static Map<String, Integer> counts(List<ClassCount> list) {
         Map<String, Integer> out = new HashMap<>();
         for (ClassCount c : list) {
