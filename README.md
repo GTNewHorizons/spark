@@ -32,6 +32,10 @@ What reports show:
 - **Tile entities by type and chunk**: reports list the tile entity types with the most ticking ones (GregTech
   machines and pipes by machine, like `gregtech:multimachine.blastfurnace`) and the 32 chunks with the most. A few KB
   usually, 30 KB at most; spark.lucko.me doesn't show them, [SparkNH-Reader](https://github.com/GTNewHorizons/SparkNH-Reader) does.
+- **Leaked tile entities and worlds**: heap summaries also count what the loaded worlds hold by class (tile
+  entities, entities, chunks, worlds; registered tile entity and entity classes with 0 too), so the reader can flag
+  classes with far more objects in memory than the worlds hold: ones that unloaded but are still referenced. Server
+  only, and clients on a remote server.
 - **Chunk load churn**: profiles count chunk loads per chunk and list the chunks loaded 4 times or more (machines or
   cables reaching into unloaded chunks), with what loaded them (the first method outside Minecraft's and Forge's chunk
   code, found from at most 100 stack walks a second), and with what queued their unloads (a world save, the last

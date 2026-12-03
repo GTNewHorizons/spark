@@ -10,6 +10,9 @@ option java_outer_classname = "SparkHeapProtos";
 message HeapData {
   HeapMetadata metadata = 1;
   repeated HeapEntry entries = 2;
+
+  // sparkNH: what the loaded worlds hold, to set against the entries (sparknh_data_version 2)
+  WorldObjects world_objects = 1000;
 }
 
 message HeapMetadata {
@@ -29,4 +32,21 @@ message HeapEntry {
   int32 instances = 2;
   int64 size = 3;
   string type = 4;
+}
+
+// sparkNH: how many objects of each class the loaded worlds hold, counted right after the class histogram and by exact
+// runtime class, like the histogram. A class with far more instances in memory than the worlds hold is kept alive by
+// something else: tile entities, entities, chunks or whole worlds that were unloaded but leaked.
+// Registered tile entity and entity classes are listed even when the worlds hold none of them, so a class that only
+// lives on outside the worlds still has a count of 0 to compare with.
+message WorldObjects {
+  repeated ClassCount tile_entities = 1; // in the loaded chunks
+  repeated ClassCount entities = 2;
+  repeated ClassCount chunks = 3; // loaded chunks
+  repeated ClassCount worlds = 4; // loaded worlds
+
+  message ClassCount {
+    string class_name = 1;
+    int32 count = 2;
+  }
 }

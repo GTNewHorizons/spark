@@ -23,6 +23,8 @@ package me.lucko.spark.common.heapdump;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.platform.SparkMetadata;
+import me.lucko.spark.common.platform.world.AsyncWorldInfoProvider;
+import me.lucko.spark.common.platform.world.WorldObjects;
 import me.lucko.spark.proto.SparkHeapProtos.HeapData;
 import me.lucko.spark.proto.SparkHeapProtos.HeapEntry;
 import me.lucko.spark.proto.SparkHeapProtos.HeapMetadata;
@@ -36,6 +38,7 @@ import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -131,6 +134,14 @@ public final class HeapDumpSummary {
     }
 
     public HeapData toProto(SparkPlatform platform, CommandSender.Data creator) {
+        // GTNH: counted first, as close to the class histogram as possible
+        WorldObjects worldObjects = null;
+        try {
+            worldObjects = new AsyncWorldInfoProvider(platform, platform.getPlugin().createWorldInfoProvider()).getWorldObjects();
+        } catch (Exception e) {
+            platform.getPlugin().log(Level.WARNING, "Failed to count the objects the worlds hold", e);
+        }
+
         HeapMetadata.Builder metadata = HeapMetadata.newBuilder();
         SparkMetadata.gather(platform, creator, platform.getStartupGcStatistics()).writeTo(metadata);
 
@@ -139,6 +150,9 @@ public final class HeapDumpSummary {
 
         for (Entry entry : this.entries) {
             proto.addEntries(entry.toProto());
+        }
+        if (worldObjects != null) {
+            proto.setWorldObjects(worldObjects.toProto());
         }
 
         return proto.build();

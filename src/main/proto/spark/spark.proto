@@ -18,7 +18,8 @@ message PlatformMetadata {
   // spark_data_version stays upstream's, so it remains the baseline. 0 (unset) means upstream spark, or a sparkNH build
   // from before this field: both send exactly upstream's data. Raised by each release that adds or changes fields.
   //   1: this field only, the data is otherwise exactly upstream's
-  //   2: WorldStatistics.tile_entities, WorldStatistics.forced_chunks, SamplerData.chunk_loads, SamplerData.slow_ticks
+  //   2: WorldStatistics.tile_entities, WorldStatistics.forced_chunks, SamplerData.chunk_loads, SamplerData.slow_ticks,
+  //      HeapData.world_objects
   int32 sparknh_data_version = 1000;
 
   // replaced

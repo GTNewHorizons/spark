@@ -67,6 +67,15 @@ public interface WorldInfoProvider {
      */
     GameRulesResult pollGameRules();
 
+    /**
+     * GTNH: counts the tile entities, entities, chunks and worlds the loaded worlds hold, by class, for heap summaries.
+     *
+     * @return the counts, or null if this platform doesn't count them
+     */
+    default WorldObjects pollWorldObjects() {
+        return null;
+    }
+
     default boolean mustCallSync() {
         return true;
     }
