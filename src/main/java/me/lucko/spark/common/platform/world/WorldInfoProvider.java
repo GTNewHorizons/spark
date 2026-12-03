@@ -67,12 +67,22 @@ public interface WorldInfoProvider {
      */
     GameRulesResult pollGameRules();
 
+    /**
+     * GTNH: counts the tile entities, entities, chunks and worlds the loaded worlds hold, by class, for heap summaries.
+     *
+     * @return the counts, or null if this platform doesn't count them
+     */
+    default WorldObjects pollWorldObjects() {
+        return null;
+    }
+
     default boolean mustCallSync() {
         return true;
     }
 
     final class ChunksResult<T extends ChunkInfo<?>> {
         private final Map<String, List<T>> worlds = new HashMap<>();
+        private ForcedChunks forcedChunks; // GTNH
 
         public void put(String worldName, List<T> chunks) {
             this.worlds.put(worldName, chunks);
@@ -80,6 +90,14 @@ public interface WorldInfoProvider {
 
         public Map<String, List<T>> getWorlds() {
             return this.worlds;
+        }
+
+        public ForcedChunks getForcedChunks() {
+            return this.forcedChunks;
+        }
+
+        public void setForcedChunks(ForcedChunks forcedChunks) {
+            this.forcedChunks = forcedChunks;
         }
     }
 

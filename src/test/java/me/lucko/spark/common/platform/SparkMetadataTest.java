@@ -51,7 +51,7 @@ public class SparkMetadataTest {
             SparkProtos.PlatformMetadata platform = health.getPlatformMetadata();
             assertEquals(2, platform.getSparkDataVersion()); // upstream's baseline, unchanged
             assertEquals(SparkMetadata.SPARKNH_DATA_VERSION, platform.getSparknhDataVersion());
-            assertEquals(1, platform.getSparknhDataVersion());
+            assertEquals(2, platform.getSparknhDataVersion()); // raised with each release that adds data
         }
     }
 

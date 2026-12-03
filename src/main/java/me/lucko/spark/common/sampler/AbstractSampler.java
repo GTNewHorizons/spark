@@ -23,12 +23,15 @@ package me.lucko.spark.common.sampler;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
+import me.lucko.spark.common.monitor.tick.SlowTickRecorder;
 import me.lucko.spark.common.platform.SparkMetadata;
+import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.common.sampler.node.exporter.NodeExporter;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.ClassSourceVisitor;
+import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.sampler.window.ProtoTimeEncoder;
 import me.lucko.spark.common.sampler.window.WindowStatisticsCollector;
 import me.lucko.spark.common.util.TimeUtil;
@@ -47,6 +50,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 
@@ -84,6 +88,10 @@ public abstract class AbstractSampler implements Sampler {
 
     /** Set by the first {@link #stop}: a timeout and a stop command can race */
     private final AtomicBoolean stopped = new AtomicBoolean(false);
+
+    /** GTNH: chunk loads while this sampler runs, null if the platform doesn't report them */
+    private ChunkLoadTracker.Session chunkLoads;
+    private SlowTickRecorder slowTicks;
 
     /** A set of viewer sockets linked to the sampler */
     protected List<SamplerViewerSocket> viewerSockets = new CopyOnWriteArrayList<>();
@@ -139,6 +147,42 @@ public abstract class AbstractSampler implements Sampler {
     }
 
     /**
+     * GTNH: starts counting chunk loads and slow ticks. Subclasses call this last in {@link #start}, once nothing
+     * else can fail, so a failed start leaves nothing registered.
+     */
+    protected void startSparkNHData() {
+        ChunkLoadTracker chunkLoadTracker = this.platform.getPlugin().getChunkLoadTracker();
+        if (chunkLoadTracker != null) {
+            this.chunkLoads = chunkLoadTracker.startSession(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime), this.startTime);
+        }
+        if (this.platform.getTickReporter() != null) {
+            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows());
+        }
+    }
+
+    /**
+     * GTNH: false for a profile that keeps every window, which never calls {@link #pruneSparkNHData}.
+     */
+    protected boolean rotatesWindows() {
+        return true;
+    }
+
+    /**
+     * GTNH: drops chunk load and slow tick counts along with the windows the profile drops.
+     *
+     * @param predicate true for the windows dropped
+     * @param window the new window
+     */
+    protected void pruneSparkNHData(IntPredicate predicate, int window) {
+        if (this.slowTicks != null) {
+            this.slowTicks.prune(predicate);
+        }
+        if (this.chunkLoads != null) {
+            this.chunkLoads.rotate(window, TimeUtil.monotonicCurrentTimeMillis());
+        }
+    }
+
+    /**
      * Subclasses call this first in {@link #stop} and return if it is false.
      *
      * @return true for the first call only
@@ -150,6 +194,12 @@ public abstract class AbstractSampler implements Sampler {
     @Override
     public void stop(boolean cancelled) {
         this.windowStatisticsCollector.stop();
+        if (this.chunkLoads != null) {
+            this.chunkLoads.close();
+        }
+        if (this.slowTicks != null) {
+            this.slowTicks.close();
+        }
         for (SamplerViewerSocket viewerSocket : this.viewerSockets) {
             viewerSocket.processSamplerStopped(this);
         }
@@ -246,5 +296,12 @@ public abstract class AbstractSampler implements Sampler {
         }
 
         classSourceVisitor.exportToProto(proto);
+
+        if (this.chunkLoads != null) {
+            proto.setChunkLoads(this.chunkLoads.toProto());
+        }
+        if (this.slowTicks != null) {
+            proto.setSlowTicks(this.slowTicks.toProto());
+        }
     }
 }

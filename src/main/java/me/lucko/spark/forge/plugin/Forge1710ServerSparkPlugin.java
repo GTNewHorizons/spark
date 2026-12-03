@@ -28,6 +28,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
 import me.lucko.spark.common.platform.PlatformInfo;
+import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 import me.lucko.spark.common.sampler.ThreadDumper;
 import me.lucko.spark.common.tick.TickHook;
@@ -36,6 +37,8 @@ import me.lucko.spark.forge.*;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.MinecraftForge;
 
 import java.util.List;
 import java.util.Queue;
@@ -49,12 +52,18 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     private int ticks;
     // the player list is a plain ArrayList owned by the server thread; spark messages are sent from other threads
     private volatile List<EntityPlayerMP> players;
+    private final ChunkLoadTracker chunkLoadTracker = new ChunkLoadTracker(); // GTNH
+    private final Forge1710ChunkLoadListener chunkLoadListener = new Forge1710ChunkLoadListener(this.chunkLoadTracker);
 
     public static Forge1710ServerSparkPlugin register(Forge1710SparkMod mod, FMLServerStartingEvent event) {
         Forge1710ServerSparkPlugin plugin = new Forge1710ServerSparkPlugin(mod, event.getServer());
         plugin.enable();
 
         FMLCommonHandler.instance().bus().register(plugin);
+        MinecraftForge.EVENT_BUS.register(plugin.chunkLoadListener);
+        for (WorldServer world : event.getServer().worldServers) {
+            plugin.chunkLoadListener.watchUnloadQueue(world);
+        }
 
         // register commands & permissions
         event.registerServerCommand(plugin.new VanillaCommand());
@@ -66,6 +75,7 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     public void disable() {
         super.disable();
         FMLCommonHandler.instance().bus().unregister(this);
+        MinecraftForge.EVENT_BUS.unregister(this.chunkLoadListener);
     }
 
     @SubscribeEvent
@@ -156,6 +166,11 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     public PlayerPingProvider createPlayerPingProvider() {
         this.pingProvider = new Forge1710PlayerPingProvider(this.server); // refreshed every second by onServerTickEnd
         return this.pingProvider;
+    }
+
+    @Override
+    public ChunkLoadTracker getChunkLoadTracker() {
+        return this.chunkLoadTracker;
     }
 
     @Override

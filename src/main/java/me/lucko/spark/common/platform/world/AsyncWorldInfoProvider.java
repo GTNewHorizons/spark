@@ -84,6 +84,10 @@ public class AsyncWorldInfoProvider {
         return async(WorldInfoProvider::pollGameRules);
     }
 
+    public CompletableFuture<WorldObjects> pollWorldObjects() {
+        return async(WorldInfoProvider::pollWorldObjects);
+    }
+
     public WorldInfoProvider.CountsResult getCounts() {
         return get(pollCounts());
     }
@@ -94,5 +98,9 @@ public class AsyncWorldInfoProvider {
 
     public WorldInfoProvider.GameRulesResult getGameRules() {
         return get(pollGameRules());
+    }
+
+    public WorldObjects getWorldObjects() {
+        return get(pollWorldObjects());
     }
 }

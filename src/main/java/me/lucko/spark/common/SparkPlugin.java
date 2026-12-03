@@ -23,6 +23,7 @@ package me.lucko.spark.common;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
 import me.lucko.spark.common.platform.PlatformInfo;
+import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 import me.lucko.spark.common.sampler.ThreadDumper;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
@@ -167,6 +168,15 @@ public interface SparkPlugin extends Logger {
      */
     default WorldInfoProvider createWorldInfoProvider() {
         return WorldInfoProvider.NO_OP;
+    }
+
+    /**
+     * GTNH: counts chunk loads for profiles, or null if the platform doesn't report them.
+     *
+     * @return the chunk load tracker
+     */
+    default ChunkLoadTracker getChunkLoadTracker() {
+        return null;
     }
 
     /**

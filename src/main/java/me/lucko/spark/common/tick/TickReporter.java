@@ -52,6 +52,10 @@ public interface TickReporter extends AutoCloseable {
 
     interface Callback {
         void onTick(double duration);
+
+        // GTNH: called as each tick starts
+        default void onTickStart() {
+        }
     }
 
 }

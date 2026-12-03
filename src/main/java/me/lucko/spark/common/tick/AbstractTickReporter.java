@@ -26,6 +26,12 @@ import java.util.concurrent.CopyOnWriteArraySet;
 public abstract class AbstractTickReporter implements TickReporter {
     private final Set<Callback> tasks = new CopyOnWriteArraySet<>();
 
+    protected void onTickStart() {
+        for (Callback r : this.tasks) {
+            r.onTickStart();
+        }
+    }
+
     protected void onTick(double duration) {
         for (Callback r : this.tasks) {
             r.onTick(duration);

@@ -122,6 +122,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
 
         this.windowStatisticsCollector.recordWindowStartTime(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime));
         this.task = this.workerPool.scheduleAtFixedRate(this, 0, this.interval, TimeUnit.MICROSECONDS);
+        startSparkNHData(); // GTNH
     }
 
     @Override
@@ -213,6 +214,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
                 IntPredicate predicate = ProfilingWindowUtils.keepHistoryBefore(this.window);
                 JavaSampler.this.dataAggregator.pruneData(predicate);
                 JavaSampler.this.windowStatisticsCollector.pruneStatistics(predicate);
+                JavaSampler.this.pruneSparkNHData(predicate, this.window); // GTNH
 
                 JavaSampler.this.workerPool.execute(JavaSampler.this::processWindowRotate);
             }
