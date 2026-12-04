@@ -30,7 +30,9 @@ import me.lucko.spark.common.tick.TickReporter;
 public class Forge1710TickReporter extends SimpleTickReporter implements TickReporter {
     // A tick runs from the first START handler to the last END handler. FML calls the listeners of a tick event before
     // those of its parent TickEvent at the same priority, and mods listen to either (AE2's grid update is a TickEvent
-    // END handler): so the start on the tick event at HIGHEST, the end on TickEvent at LOWEST, after every other.
+    // END handler): so the start on the tick event at HIGHEST, the end on TickEvent at LOWEST. That is after every END
+    // handler but other LOWEST TickEvent ones registered later: spark registers as the server starts, after most mods.
+
     private final Object listener;
 
     public Forge1710TickReporter(TickEvent.Type type) {

@@ -109,7 +109,10 @@ public class MetricSeriesTest {
         assertTrue(series.isEmpty());
         assertEquals(0, series.export().values().length);
         assertEquals(0, series.oldestTimestamp());
+        assertEquals(0, series.newestTimestamp());
         series.record(101, 3.0); // recording again works
+        assertEquals(101, series.newestTimestamp());
+
         assertArrayEquals(new Object[]{3.0}, series.export().values());
     }
 

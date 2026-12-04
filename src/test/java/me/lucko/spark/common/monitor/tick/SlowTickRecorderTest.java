@@ -142,7 +142,22 @@ public class SlowTickRecorderTest {
     }
 
     @Test
+    public void aTickThatStartedBeforeTheProfileHasNoDetails() { // its chunk loads were counted for another profile
+        FakeDetails details = new FakeDetails();
+        SlowTickRecorder recorder = new SlowTickRecorder(new NoReporter(), 1000, this.now::get, this.gc::get, true, details);
+        details.next = TickDetails.of(worlds("Overworld", 300_000_000L), loads("Overworld", 4), false);
+        this.now.addAndGet(400);
+        recorder.onTick(400);
+        tick(recorder, 300);
+        SlowTickStatistics stats = recorder.toProto();
+        assertEquals(1, details.captures);
+        assertEquals(Arrays.asList(0, 1), stats.getWorldCountsList());
+        assertEquals(Arrays.asList(0, 4), stats.getChunkLoadsList());
+    }
+
+    @Test
     public void sendsTheSlowTicksTreesWithTheirStarts() {
+
         AtomicLong nanos = new AtomicLong(5_000_000_000L);
         SlowTickTrees trees = new SlowTickTrees(nanos::get);
         this.recorder.recordTrees(trees);

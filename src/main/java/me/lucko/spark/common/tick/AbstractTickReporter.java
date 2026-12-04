@@ -38,6 +38,14 @@ public abstract class AbstractTickReporter implements TickReporter {
         }
     }
 
+    // GTNH: with when the tick ran, by System.nanoTime()
+    protected void onTick(double duration, long startNanos, long endNanos) {
+        for (Callback r : this.tasks) {
+            r.onTick(duration, startNanos, endNanos);
+        }
+    }
+
+
     @Override
     public void addCallback(Callback runnable) {
         this.tasks.add(runnable);

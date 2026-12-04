@@ -139,8 +139,18 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     }
 
     @Override
-    public synchronized void onTick(double duration) {
-        long gcAtStart = this.gcAtTickStart;
+    public void onTick(double duration) {
+        ended(duration, 0, 0, false);
+    }
+
+    @Override
+    public void onTick(double duration, long startNanos, long endNanos) {
+        ended(duration, startNanos, endNanos, true);
+    }
+
+    /** @param timed false if the reporter didn't say when the tick ran: then it ended now */
+    private synchronized void ended(double duration, long startNanos, long endNanos, boolean timed) {
+        long gcAtStart = this.gcAtTickStart; // -1: the tick started before this profile
         this.gcAtTickStart = -1;
         long end = this.clock.getAsLong();
         int id = this.perWindow ? ProfilingWindowUtils.monotonicTimeToWindow(end) : 0;
@@ -154,13 +164,18 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         long start = Math.max(0, end - this.startTime - (long) duration);
         SlowTickTrees trees = this.trees;
         if (trees != null) {
-            trees.tickEnded(duration, start, id);
+            if (timed) {
+                trees.tickEnded(startNanos, endNanos, duration, start, id);
+            } else {
+                trees.tickEnded(duration, start, id);
+            }
         }
         if (duration < THRESHOLD) {
             return;
         }
-        int gc = gcAtStart < 0 ? 0 : (int) (this.gcTime.getAsLong() - gcAtStart);
-        window.add(new Tick(start, (float) duration, gc, captureDetails()));
+        boolean seenStart = gcAtStart >= 0;
+        int gc = seenStart ? (int) (this.gcTime.getAsLong() - gcAtStart) : 0;
+        window.add(new Tick(start, (float) duration, gc, seenStart ? captureDetails() : null));
     }
 
     private TickDetails captureDetails() {
@@ -200,15 +215,20 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     }
 
     public SlowTickStatistics toProto() {
-        SlowTickStatistics.Builder proto = statistics();
-        SlowTickTrees trees = this.trees;
+        SlowTickTrees.Snapshot trees;
+        SlowTickStatistics.Builder proto;
+        synchronized (this) {
+            proto = statistics();
+            trees = this.trees == null ? null : this.trees.snapshot(); // with the ticks listed: each tree is of one
+        }
         if (trees != null) {
-            trees.export(proto); // outside the lock onTick takes: building the trees can take a while
+            trees.export(proto); // outside the lock: building the trees can take a while
         }
         return proto.build();
     }
 
-    private synchronized SlowTickStatistics.Builder statistics() {
+    private SlowTickStatistics.Builder statistics() {
+
         int ticks = 0;
         int slowTicks = 0;
         double slowTime = 0;
@@ -252,7 +272,7 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         return proto;
     }
 
-    // a tick without details (one that failed to measure) is sent as empty: no worlds, no loads
+    // a tick without details (one that failed to measure, or started before the profile) is sent as empty
     private static void addDetails(SlowTickStatistics.Builder proto, List<Tick> listed) {
         Map<String, Integer> worlds = new HashMap<>();
         for (Tick tick : listed) {
@@ -318,7 +338,8 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         final long start;
         final float duration;
         final int gc;
-        final TickDetails details; // null: none on this platform, or measuring failed
+        final TickDetails details; // null: none on this platform, measuring failed, or it started before the profile
+
 
         Tick(long start, float duration, int gc, TickDetails details) {
             this.start = start;

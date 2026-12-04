@@ -53,6 +53,12 @@ public interface TickReporter extends AutoCloseable {
     interface Callback {
         void onTick(double duration);
 
+        // GTNH: with when the tick ran, by System.nanoTime(), from reporters that measure it so
+        default void onTick(double duration, long startNanos, long endNanos) {
+            onTick(duration);
+        }
+
+
         // GTNH: called as each tick starts
         default void onTickStart() {
         }

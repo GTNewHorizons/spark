@@ -257,8 +257,10 @@ public class MetricSeries<T> {
      * @return the timestamp of the newest sample, or 0 if empty
      */
     public long newestTimestamp() {
-        return this.newestTimestamp;
+        long newest = this.newestTimestamp;
+        return newest < this.clock.getAsLong() - this.retentionMillis ? 0 : newest; // GTNH: past retention, as pruneStale
     }
+
 
     /**
      * Iterates through samples in chronological order.
