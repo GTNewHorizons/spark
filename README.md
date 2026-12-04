@@ -45,11 +45,15 @@ What reports show:
 - **Slow ticks**: profiles keep the 500 slowest ticks of 50 ms or more, when each ran and how long garbage collection
   paused the game during it, plus counts of all slow ticks by length, over the hour of history the profile keeps.
   On a server each listed tick also says what it did, measured rather than sampled: the time its slowest worlds took
-  (Forge's per-world tick times, up to 3, the rest summed), the chunks it loaded and in which world, and whether
-  Minecraft's world save ran in it. Read only when a tick is slow. A few KB, under 24 KB at most; the reader shows them.
+  (Forge's per-world tick times of the worlds that ticked, up to 3, the rest summed; worlds of the same name, like
+  Bukkit's, say their dimension), the chunks it loaded and in which world, and whether the world save ran in it (every
+  900 ticks, or as often as a Bukkit hybrid like Thermos is set to). Read only when a tick is slow. A few KB, under
+  24 KB at most; the reader shows them.
   The 20 slowest ticks of 100 ms or more also get their own call tree of the ticking thread, from the samples the
-  profiler takes anyway (the profile's trees are per minute, so they can't tell what one tick did): calls with under
-  1% of the tick's samples are left out, at most 1000 calls a tree, around 100 KB in all at worst.
+  profiler takes anyway (the profile's trees are per minute, so they can't tell what one tick did): the first 2500
+  samples of the tick (10 s at the default interval), calls with under 1% of them left out, at most 1000 calls a tree,
+  around 100 KB in all at worst.
+
 - **Forced chunks**: world stats count Forge chunk loading tickets and the chunks they force, by mod and world (how
   many tickets are for players or on entities; player names aren't sent), with up to 1024 chunk coordinates.
 - **Pack version**: the platform shows as "Forge (GTNH <version>)" on spark.lucko.me too, with the version NH Coremod

@@ -36,7 +36,7 @@ public class ChunkLoadTrackerTest {
     private final ChunkLoadTracker tracker = new ChunkLoadTracker(this.now::get);
 
     @Test
-    public void countsEachTicksLoadsByWorld() {
+    public void countsEachTicksLoadsByDimension() {
         this.tracker.onLoad(0, "Overworld", 1, 1, () -> "x"); // no profile running: not counted
         assertTrue(this.tracker.tickLoads().isEmpty());
         this.tracker.startSession();
@@ -44,8 +44,11 @@ public class ChunkLoadTrackerTest {
         this.tracker.onLoad(0, "Overworld", 1, 1, () -> "x");
         this.tracker.onLoad(-1, "Nether", 2, 2, () -> "x");
         this.tracker.onLoad(-1, "Nether", 3, 2, () -> "x");
-        assertEquals(1, (int) this.tracker.tickLoads().get("Overworld"));
-        assertEquals(2, (int) this.tracker.tickLoads().get("Nether"));
+        this.tracker.onLoad(42, "Overworld", 3, 2, () -> "x"); // a second world of the overworld's kind
+        assertEquals(1, (int) this.tracker.tickLoads().get(0));
+        assertEquals(2, (int) this.tracker.tickLoads().get(-1));
+        assertEquals(1, (int) this.tracker.tickLoads().get(42));
+
         this.tracker.startTick();
         assertTrue(this.tracker.tickLoads().isEmpty());
     }
