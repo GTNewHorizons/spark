@@ -27,6 +27,7 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
+import me.lucko.spark.common.monitor.tick.TickDetails;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
@@ -171,6 +172,11 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     @Override
     public ChunkLoadTracker getChunkLoadTracker() {
         return this.chunkLoadTracker;
+    }
+
+    @Override
+    public TickDetails.Provider getTickDetailsProvider() {
+        return new Forge1710TickDetails(this.server, this.chunkLoadTracker);
     }
 
     @Override

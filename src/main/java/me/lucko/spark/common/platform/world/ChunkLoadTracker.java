@@ -75,6 +75,7 @@ public final class ChunkLoadTracker {
 
     private final LongSupplier nanoTime;
     private volatile Session current;
+    private final Map<String, Integer> tickLoads = new HashMap<>(); // this tick's loads by world, for slow ticks
 
     public ChunkLoadTracker() {
         this(System::nanoTime);
@@ -109,6 +110,25 @@ public final class ChunkLoadTracker {
         Session session = this.current;
         if (session != null) {
             session.load(dimension, worldName, x, z, cause);
+            synchronized (this.tickLoads) {
+                this.tickLoads.merge(worldName, 1, Integer::sum);
+            }
+        }
+    }
+
+    /** A tick starts: the chunk loads counted for the last one are dropped. */
+    public void startTick() {
+        synchronized (this.tickLoads) {
+            if (!this.tickLoads.isEmpty()) {
+                this.tickLoads.clear();
+            }
+        }
+    }
+
+    /** Chunks loaded since the tick started, by world, while a profile runs. */
+    public Map<String, Integer> tickLoads() {
+        synchronized (this.tickLoads) {
+            return new HashMap<>(this.tickLoads);
         }
     }
 

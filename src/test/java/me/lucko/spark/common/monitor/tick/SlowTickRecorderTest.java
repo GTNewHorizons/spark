@@ -26,6 +26,8 @@ import me.lucko.spark.proto.SparkSamplerProtos.SlowTickStatistics;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -115,6 +117,70 @@ public class SlowTickRecorderTest {
     }
 
     @Test
+    public void listsWhatEachSlowTickDid() {
+        FakeDetails details = new FakeDetails();
+        SlowTickRecorder recorder = new SlowTickRecorder(new NoReporter(), 1000, this.now::get, this.gc::get, true, details);
+        details.next = TickDetails.of(worlds("Overworld", 300_000_000L, "Nether", 20_000_000L), loads("Nether", 4), true);
+        tick(recorder, 400);
+        tick(recorder, 20); // a fast tick: not measured
+        details.next = null; // measuring failed: listed without details
+        tick(recorder, 90);
+        details.next = TickDetails.of(worlds("Nether", 70_000_000L), loads(), false);
+        tick(recorder, 100);
+
+        SlowTickStatistics stats = recorder.toProto();
+        assertEquals(3, details.captures);
+        assertEquals(4, details.starts);
+        assertEquals(Arrays.asList("Overworld", "Nether"), stats.getWorldsList());
+        assertEquals(Arrays.asList(2, 0, 1), stats.getWorldCountsList());
+        assertEquals(Arrays.asList(0, 1, 1), stats.getWorldIndexesList());
+        assertEquals(Arrays.asList(300f, 20f, 70f), stats.getWorldTimesList());
+        assertEquals(Arrays.asList(0f, 0f, 0f), stats.getOtherWorldTimesList());
+        assertEquals(Arrays.asList(4, 0, 0), stats.getChunkLoadsList());
+        assertEquals(Arrays.asList(1, -1, -1), stats.getChunkLoadWorldsList());
+        assertEquals(Arrays.asList(true, false, false), stats.getSavesList());
+    }
+
+    @Test
+    public void noDetailsWithoutAProvider() {
+        tick(400, 0);
+        SlowTickStatistics stats = this.recorder.toProto();
+        assertEquals(0, stats.getWorldCountsCount());
+        assertEquals(0, stats.getSavesCount());
+    }
+
+    @Test
+    public void detailsListTheSlowestWorldsAndSumTheRest() {
+        TickDetails d = TickDetails.of(worlds("A", 1_000_000L, "B", 5_000_000L, "C", 2_000_000L, "D", 3_000_000L,
+                "E", 500_000L), loads("A", 2, "B", 7, "C", 1), false);
+        assertEquals(Arrays.asList("B", "D", "C"), Arrays.asList(d.worlds));
+        assertEquals(5f, d.worldTimes[0], 1e-6);
+        assertEquals(1.5f, d.otherWorldTime, 1e-6);
+        assertEquals(10, d.chunkLoads);
+        assertEquals("B", d.chunkLoadWorld);
+        TickDetails none = TickDetails.of(worlds(), loads(), false);
+        assertEquals(0, none.worlds.length);
+        assertEquals(null, none.chunkLoadWorld);
+    }
+
+    @Test
+    public void staysSmallWithDetails() { // an hour of slow ticks in 56 worlds, each loading chunks
+        FakeDetails details = new FakeDetails();
+        SlowTickRecorder recorder = new SlowTickRecorder(new NoReporter(), 1000, this.now::get, this.gc::get, true, details);
+        Map<String, Long> worlds = new HashMap<>();
+        for (int w = 0; w < 56; w++) {
+            worlds.put("Personal World " + (180 + w), (long) (w * 1_234_567));
+        }
+        for (int i = 0; i < 72_000; i++) {
+            worlds.put("Personal World " + (180 + i % 56), (long) i * 10_000);
+            details.next = TickDetails.of(worlds, loads("Personal World " + (180 + i % 7), i % 40), i % 900 == 0);
+            tick(recorder, 1000 + i % 997);
+        }
+        int size = recorder.toProto().getSerializedSize();
+        assertTrue(size < 24 * 1024, size + " bytes");
+    }
+
+    @Test
     public void countsOnlyCollectorsThatStopTheGame() {
         assertTrue(SlowTickRecorder.pauses("G1 Young Generation"));
         assertTrue(SlowTickRecorder.pauses("G1 Old Generation"));
@@ -125,6 +191,48 @@ public class SlowTickRecorderTest {
         assertFalse(SlowTickRecorder.pauses("Shenandoah Cycles"));
         assertFalse(SlowTickRecorder.pauses("ConcurrentMarkSweep"));
         assertFalse(SlowTickRecorder.pauses("ZGC"));
+    }
+
+    private void tick(SlowTickRecorder recorder, double duration) {
+        recorder.onTickStart();
+        this.now.addAndGet((long) duration);
+        recorder.onTick(duration);
+    }
+
+    private static Map<String, Long> worlds(Object... pairs) {
+        Map<String, Long> out = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            out.put((String) pairs[i], (Long) pairs[i + 1]);
+        }
+        return out;
+    }
+
+    private static Map<String, Integer> loads(Object... pairs) {
+        Map<String, Integer> out = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            out.put((String) pairs[i], (Integer) pairs[i + 1]);
+        }
+        return out;
+    }
+
+    private static final class FakeDetails implements TickDetails.Provider {
+        TickDetails next;
+        int starts;
+        int captures;
+
+        @Override
+        public void onTickStart() {
+            this.starts++;
+        }
+
+        @Override
+        public TickDetails capture() {
+            this.captures++;
+            if (this.next == null) {
+                throw new IllegalStateException("measuring failed");
+            }
+            return this.next;
+        }
     }
 
     private void tick(double duration, long gcPause) {

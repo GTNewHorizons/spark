@@ -39,6 +39,17 @@ message SlowTickStatistics {
   // ms since the profile started where these counts begin: 0, or the oldest window the profile still keeps once it
   // dropped older ones (profiles longer than an hour, like the background profiler's)
   int64 since = 11;
+
+  // sparknh_data_version 3, servers only: what each listed tick did, measured (Forge's time per world). Parallel to
+  // starts, except world_indexes/world_times, which hold world_counts[i] entries for tick i, in order.
+  repeated string worlds = 12; // world names, indexed by world_indexes and chunk_load_worlds
+  repeated int32 world_counts = 13; // the slowest worlds listed for each tick (up to 3)
+  repeated int32 world_indexes = 14;
+  repeated float world_times = 15; // ms
+  repeated float other_world_times = 16; // ms in the worlds not listed
+  repeated int32 chunk_loads = 17; // chunks loaded during the tick
+  repeated int32 chunk_load_worlds = 18; // the world that loaded the most of them, -1 for none
+  repeated bool saves = 19; // Minecraft's world save ran in the tick (every 900 ticks)
 }
 
 // sparkNH: chunk loads and unloads in the server's worlds while the profile ran, to find chunks loaded over and over

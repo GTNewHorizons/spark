@@ -36,6 +36,21 @@ public class ChunkLoadTrackerTest {
     private final ChunkLoadTracker tracker = new ChunkLoadTracker(this.now::get);
 
     @Test
+    public void countsEachTicksLoadsByWorld() {
+        this.tracker.onLoad(0, "Overworld", 1, 1, () -> "x"); // no profile running: not counted
+        assertTrue(this.tracker.tickLoads().isEmpty());
+        this.tracker.startSession();
+        this.tracker.startTick();
+        this.tracker.onLoad(0, "Overworld", 1, 1, () -> "x");
+        this.tracker.onLoad(-1, "Nether", 2, 2, () -> "x");
+        this.tracker.onLoad(-1, "Nether", 3, 2, () -> "x");
+        assertEquals(1, (int) this.tracker.tickLoads().get("Overworld"));
+        assertEquals(2, (int) this.tracker.tickLoads().get("Nether"));
+        this.tracker.startTick();
+        assertTrue(this.tracker.tickLoads().isEmpty());
+    }
+
+    @Test
     public void causeIsTheFirstFrameOutsideChunkLoading() {
         StackTraceElement[] stack = {
                 frame("java.lang.Thread", "getStackTrace"),

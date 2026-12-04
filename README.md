@@ -44,7 +44,9 @@ What reports show:
   the background profiler's), so they cover the last one to two hours.
 - **Slow ticks**: profiles keep the 500 slowest ticks of 50 ms or more, when each ran and how long garbage collection
   paused the game during it, plus counts of all slow ticks by length, over the hour of history the profile keeps.
-  A few KB; the reader shows them.
+  On a server each listed tick also says what it did, measured rather than sampled: the time its slowest worlds took
+  (Forge's per-world tick times, up to 3, the rest summed), the chunks it loaded and in which world, and whether
+  Minecraft's world save ran in it. Read only when a tick is slow. A few KB, under 24 KB at most; the reader shows them.
 - **Forced chunks**: world stats count Forge chunk loading tickets and the chunks they force, by mod and world (how
   many tickets are for players or on entities; player names aren't sent), with up to 1024 chunk coordinates.
 - **Pack version**: the platform shows as "Forge (GTNH <version>)" on spark.lucko.me too, with the version NH Coremod

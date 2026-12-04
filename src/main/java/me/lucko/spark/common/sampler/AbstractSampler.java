@@ -156,7 +156,8 @@ public abstract class AbstractSampler implements Sampler {
             this.chunkLoads = chunkLoadTracker.startSession(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime), this.startTime);
         }
         if (this.platform.getTickReporter() != null) {
-            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows());
+            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows(),
+                    this.platform.getPlugin().getTickDetailsProvider());
         }
     }
 

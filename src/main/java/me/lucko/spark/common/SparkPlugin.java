@@ -22,6 +22,7 @@ package me.lucko.spark.common;
 
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
+import me.lucko.spark.common.monitor.tick.TickDetails;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
@@ -176,6 +177,16 @@ public interface SparkPlugin extends Logger {
      * @return the chunk load tracker
      */
     default ChunkLoadTracker getChunkLoadTracker() {
+        return null;
+    }
+
+    /**
+     * GTNH: measures what each slow tick did (time per world, chunk loads, the world save), or null if the platform
+     * can't.
+     *
+     * @return the slow tick details provider
+     */
+    default TickDetails.Provider getTickDetailsProvider() {
         return null;
     }
 
