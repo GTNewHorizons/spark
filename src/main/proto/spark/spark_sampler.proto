@@ -50,6 +50,22 @@ message SlowTickStatistics {
   repeated int32 chunk_loads = 17; // chunks loaded during the tick
   repeated int32 chunk_load_worlds = 18; // the world that loaded the most of them, -1 for none
   repeated bool saves = 19; // Minecraft's world save ran in the tick (every 900 ticks)
+
+  // sparknh_data_version 3: call trees of the ticking thread for the longest ticks of 100 ms or more (up to 20), from
+  // the profiler's samples, for ticks still in the profile's history
+  repeated string frames = 20; // "class.method", indexed by SlowTickTree.frames
+  repeated SlowTickTree trees = 21; // in the order the ticks ran
+}
+
+// sparkNH: the call tree of one slow tick. Nodes in depth-first pre-order, as parallel arrays; the thread itself is
+// the implicit root. Calls with under 1% of the tick's samples are left out (their time stays in their caller).
+message SlowTickTree {
+  int64 start = 1; // ms since the profile started, as in SlowTickStatistics.starts
+  float duration = 2; // ms
+  int32 samples = 3; // samples of the thread taken during the tick
+  repeated int32 frames = 4; // index into SlowTickStatistics.frames
+  repeated int32 parent_offsets = 5; // the parent is this many nodes back; index + 1 for the thread
+  repeated int32 counts = 6; // samples in the call and below
 }
 
 // sparkNH: chunk loads and unloads in the server's worlds while the profile ran, to find chunks loaded over and over

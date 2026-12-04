@@ -255,6 +255,7 @@ public class AsyncProfilerJob {
 
             // parse the segment and give it to the data aggregator
             ProfileSegment segment = ProfileSegment.parseSegment(reader, sample, threadName, value);
+            dataAggregator.onSample(segment); // GTNH
             dataAggregator.insertData(segment, this.window);
         }
     }

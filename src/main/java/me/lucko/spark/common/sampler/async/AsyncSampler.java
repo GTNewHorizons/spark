@@ -21,6 +21,7 @@
 package me.lucko.spark.common.sampler.async;
 
 import me.lucko.spark.common.SparkPlatform;
+import me.lucko.spark.common.monitor.tick.SlowTickTrees;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
@@ -82,7 +83,12 @@ public class AsyncSampler extends AbstractSampler {
         super(platform, settings);
         this.sampleCollector = collector;
         this.dataAggregator = dataAggregator;
-        this.forceNanoTime = forceNanoTime;
+        // GTNH: the slow ticks' call trees match samples to ticks by System.nanoTime(), as the ticked aggregator does
+        this.forceNanoTime = forceNanoTime || sendsSlowTickSamples();
+        if (sendsSlowTickSamples()) {
+            dataAggregator.setSampleListener(segment ->
+                    recordSlowTickSample(segment.getTime(), segment.getThreadName(), segment.getStackTrace(), SlowTickTrees.ASYNC));
+        }
         this.profilerAccess = AsyncProfilerAccess.getInstance(platform);
         this.scheduler = new SparkScheduledThreadPoolExecutor(1, new SparkThreadFactory("spark-async-sampler-worker", false));
     }
@@ -121,6 +127,11 @@ public class AsyncSampler extends AbstractSampler {
         recordInitialGcStats();
         scheduleTimeout();
         startSparkNHData(); // GTNH
+    }
+
+    @Override
+    protected boolean sendsSlowTickSamples() {
+        return this.sampleCollector instanceof SampleCollector.Execution && this.platform.getTickReporter() != null;
     }
 
     @Override

@@ -58,6 +58,7 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     private final LongSupplier gcTime;
     private final boolean perWindow;
     private final TickDetails.Provider details; // null: none on this platform
+    private volatile SlowTickTrees trees; // null: no call trees (no sampler sends samples)
 
     private final TreeMap<Integer, Window> windows = new TreeMap<>();
     private Window lastWindow;
@@ -107,6 +108,29 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         if (this.details != null) {
             this.details.onTickStart();
         }
+        SlowTickTrees trees = this.trees;
+        if (trees != null) {
+            trees.tickStarted();
+        }
+    }
+
+    /**
+     * Keeps call trees of the slowest ticks, from the samples given to {@link #sample}.
+     */
+    public void recordTrees(SlowTickTrees trees) {
+        this.trees = trees;
+    }
+
+    /**
+     * A profiler sample, for the slow ticks' call trees.
+     *
+     * @param nanos when it was taken, {@link System#nanoTime()}
+     */
+    public <T> void sample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames) {
+        SlowTickTrees trees = this.trees;
+        if (trees != null) {
+            trees.add(nanos, thread, stack, frames);
+        }
     }
 
     @Override
@@ -121,12 +145,16 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
             this.lastWindow = window;
         }
         window.ticks++;
+        // a profile can start during a slow tick: count that tick from the start
+        long start = Math.max(0, end - this.startTime - (long) duration);
+        SlowTickTrees trees = this.trees;
+        if (trees != null) {
+            trees.tickEnded(duration, start, id);
+        }
         if (duration < THRESHOLD) {
             return;
         }
         int gc = gcAtStart < 0 ? 0 : (int) (this.gcTime.getAsLong() - gcAtStart);
-        // a profile can start during a slow tick: count that tick from the start
-        long start = Math.max(0, end - this.startTime - (long) duration);
         window.add(new Tick(start, (float) duration, gc, captureDetails()));
     }
 
@@ -147,6 +175,10 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
      * @param predicate true for the windows to drop
      */
     public synchronized void prune(IntPredicate predicate) {
+        SlowTickTrees trees = this.trees;
+        if (trees != null) {
+            trees.prune(predicate);
+        }
         if (this.windows.keySet().removeIf(predicate::test)) {
             this.pruned = true;
             this.lastWindow = null;
@@ -162,7 +194,16 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         this.reporter.removeCallback(this);
     }
 
-    public synchronized SlowTickStatistics toProto() {
+    public SlowTickStatistics toProto() {
+        SlowTickStatistics.Builder proto = statistics();
+        SlowTickTrees trees = this.trees;
+        if (trees != null) {
+            trees.export(proto); // outside the lock onTick takes: building the trees can take a while
+        }
+        return proto.build();
+    }
+
+    private synchronized SlowTickStatistics.Builder statistics() {
         int ticks = 0;
         int slowTicks = 0;
         double slowTime = 0;
@@ -203,7 +244,7 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         if (listed.stream().anyMatch(t -> t.details != null)) {
             addDetails(proto, listed);
         }
-        return proto.build();
+        return proto;
     }
 
     // a tick without details (one that failed to measure) is sent as empty: no worlds, no loads

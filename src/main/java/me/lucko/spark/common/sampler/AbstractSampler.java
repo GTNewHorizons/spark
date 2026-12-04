@@ -24,6 +24,7 @@ import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
 import me.lucko.spark.common.monitor.tick.SlowTickRecorder;
+import me.lucko.spark.common.monitor.tick.SlowTickTrees;
 import me.lucko.spark.common.platform.SparkMetadata;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
@@ -91,7 +92,7 @@ public abstract class AbstractSampler implements Sampler {
 
     /** GTNH: chunk loads while this sampler runs, null if the platform doesn't report them */
     private ChunkLoadTracker.Session chunkLoads;
-    private SlowTickRecorder slowTicks;
+    private volatile SlowTickRecorder slowTicks;
 
     /** A set of viewer sockets linked to the sampler */
     protected List<SamplerViewerSocket> viewerSockets = new CopyOnWriteArrayList<>();
@@ -156,8 +157,32 @@ public abstract class AbstractSampler implements Sampler {
             this.chunkLoads = chunkLoadTracker.startSession(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime), this.startTime);
         }
         if (this.platform.getTickReporter() != null) {
-            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows(),
+            SlowTickRecorder slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows(),
                     this.platform.getPlugin().getTickDetailsProvider());
+            if (sendsSlowTickSamples()) {
+                slowTicks.recordTrees(new SlowTickTrees(System::nanoTime));
+            }
+            this.slowTicks = slowTicks;
+        }
+    }
+
+    /**
+     * GTNH: true if this sampler gives its execution samples to {@link #recordSlowTickSample}, for the slow ticks' call
+     * trees.
+     */
+    protected boolean sendsSlowTickSamples() {
+        return false;
+    }
+
+    /**
+     * GTNH: a sample for the slow ticks' call trees.
+     *
+     * @param nanos when it was taken, {@link System#nanoTime()}
+     */
+    protected <T> void recordSlowTickSample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames) {
+        SlowTickRecorder slowTicks = this.slowTicks;
+        if (slowTicks != null) {
+            slowTicks.sample(nanos, thread, stack, frames);
         }
     }
 

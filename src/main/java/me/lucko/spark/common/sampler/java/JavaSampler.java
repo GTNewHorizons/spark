@@ -21,6 +21,7 @@
 package me.lucko.spark.common.sampler.java;
 
 import me.lucko.spark.common.SparkPlatform;
+import me.lucko.spark.common.monitor.tick.SlowTickTrees;
 import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
 import me.lucko.spark.common.sampler.SamplerSettings;
@@ -165,8 +166,9 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             }
 
             int window = ProfilingWindowUtils.monotonicTimeToWindow(time);
+            long nanos = System.nanoTime();
             ThreadSample[] threadDumps = this.threadDumper.sampleThreads(this.threadBean);
-            this.workerPool.execute(new InsertDataTask(threadDumps, window));
+            this.workerPool.execute(new InsertDataTask(threadDumps, window, nanos));
         } catch (Throwable t) {
             stop(false);
             this.future.completeExceptionally(t);
@@ -185,10 +187,12 @@ public class JavaSampler extends AbstractSampler implements Runnable {
     private final class InsertDataTask implements Runnable {
         private final ThreadSample[] threadDumps;
         private final int window;
+        private final long nanos; // when they were taken, for the slow ticks' call trees
 
-        InsertDataTask(ThreadSample[] threadDumps, int window) {
+        InsertDataTask(ThreadSample[] threadDumps, int window, long nanos) {
             this.threadDumps = threadDumps;
             this.window = window;
+            this.nanos = nanos;
         }
 
         @Override
@@ -198,6 +202,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
                     continue;
                 }
                 JavaSampler.this.dataAggregator.insertData(threadInfo, this.window);
+                recordSlowTickSample(this.nanos, threadInfo.getThreadName(), threadInfo.getStackTrace(), SlowTickTrees.JAVA);
             }
 
             // if we have just stepped over into a new window...
@@ -219,6 +224,11 @@ public class JavaSampler extends AbstractSampler implements Runnable {
                 JavaSampler.this.workerPool.execute(JavaSampler.this::processWindowRotate);
             }
         }
+    }
+
+    @Override
+    protected boolean sendsSlowTickSamples() {
+        return true;
     }
 
     @Override

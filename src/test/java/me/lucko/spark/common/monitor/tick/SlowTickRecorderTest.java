@@ -142,6 +142,28 @@ public class SlowTickRecorderTest {
     }
 
     @Test
+    public void sendsTheSlowTicksTreesWithTheirStarts() {
+        AtomicLong nanos = new AtomicLong(5_000_000_000L);
+        SlowTickTrees trees = new SlowTickTrees(nanos::get);
+        this.recorder.recordTrees(trees);
+        String me = Thread.currentThread().getName();
+        StackTraceElement[] stack = {new StackTraceElement("Hatch", "flush", null, -1), new StackTraceElement("Main", "run", null, -1)};
+
+        this.recorder.onTickStart();
+        this.recorder.sample(nanos.get() + 10_000_000L, me, stack, SlowTickTrees.JAVA);
+        this.now.addAndGet(300);
+        nanos.addAndGet(300_000_000L);
+        this.recorder.onTick(300);
+
+        SlowTickStatistics stats = this.recorder.toProto();
+        assertEquals(1, stats.getTreesCount());
+        assertEquals(stats.getStarts(0), stats.getTrees(0).getStart()); // the reader matches them by start
+        assertEquals(Arrays.asList("Main.run", "Hatch.flush"), stats.getFramesList());
+        this.recorder.prune(window -> true);
+        assertEquals(0, this.recorder.toProto().getTreesCount());
+    }
+
+    @Test
     public void noDetailsWithoutAProvider() {
         tick(400, 0);
         SlowTickStatistics stats = this.recorder.toProto();

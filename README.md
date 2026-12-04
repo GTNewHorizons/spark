@@ -47,6 +47,9 @@ What reports show:
   On a server each listed tick also says what it did, measured rather than sampled: the time its slowest worlds took
   (Forge's per-world tick times, up to 3, the rest summed), the chunks it loaded and in which world, and whether
   Minecraft's world save ran in it. Read only when a tick is slow. A few KB, under 24 KB at most; the reader shows them.
+  The 20 slowest ticks of 100 ms or more also get their own call tree of the ticking thread, from the samples the
+  profiler takes anyway (the profile's trees are per minute, so they can't tell what one tick did): calls with under
+  1% of the tick's samples are left out, at most 1000 calls a tree, around 100 KB in all at worst.
 - **Forced chunks**: world stats count Forge chunk loading tickets and the chunks they force, by mod and world (how
   many tickets are for players or on entities; player names aren't sent), with up to 1024 chunk coordinates.
 - **Pack version**: the platform shows as "Forge (GTNH <version>)" on spark.lucko.me too, with the version NH Coremod
