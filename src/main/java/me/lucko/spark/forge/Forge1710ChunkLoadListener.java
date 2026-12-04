@@ -55,7 +55,7 @@ public final class Forge1710ChunkLoadListener {
         World world = event.world;
         if (!world.isRemote) {
             Chunk chunk = event.getChunk();
-            this.tracker.onLoad(world.provider.dimensionId, world.provider.getDimensionName(), chunk.xPosition, chunk.zPosition, CAUSE);
+            this.tracker.onLoad(world.provider.dimensionId, Forge1710TickDetails.worldName(world), chunk.xPosition, chunk.zPosition, CAUSE);
         }
     }
 
@@ -93,7 +93,7 @@ public final class Forge1710ChunkLoadListener {
         World world = event.world;
         if (!world.isRemote) {
             Chunk chunk = event.getChunk();
-            this.tracker.onUnload(world.provider.dimensionId, world.provider.getDimensionName(), chunk.xPosition, chunk.zPosition);
+            this.tracker.onUnload(world.provider.dimensionId, Forge1710TickDetails.worldName(world), chunk.xPosition, chunk.zPosition);
         }
     }
 }

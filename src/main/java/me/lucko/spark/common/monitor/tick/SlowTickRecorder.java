@@ -127,9 +127,14 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
      * @param nanos when it was taken, {@link System#nanoTime()}
      */
     public <T> void sample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames) {
+        sample(nanos, thread, stack, frames, 1);
+    }
+
+    /** @param weight how many samples it stands for */
+    public <T> void sample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames, int weight) {
         SlowTickTrees trees = this.trees;
         if (trees != null) {
-            trees.add(nanos, thread, stack, frames);
+            trees.add(nanos, thread, stack, frames, weight);
         }
     }
 
@@ -268,7 +273,7 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     }
 
     private static int index(SlowTickStatistics.Builder proto, Map<String, Integer> worlds, String world) {
-        return worlds.computeIfAbsent(world, w -> {
+        return worlds.computeIfAbsent(world == null ? "?" : world, w -> {
             proto.addWorlds(w);
             return proto.getWorldsCount() - 1;
         });

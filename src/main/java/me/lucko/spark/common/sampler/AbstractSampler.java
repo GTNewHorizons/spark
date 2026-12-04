@@ -180,9 +180,14 @@ public abstract class AbstractSampler implements Sampler {
      * @param nanos when it was taken, {@link System#nanoTime()}
      */
     protected <T> void recordSlowTickSample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames) {
+        recordSlowTickSample(nanos, thread, stack, frames, 1);
+    }
+
+    /** @param weight how many samples it stands for */
+    protected <T> void recordSlowTickSample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames, int weight) {
         SlowTickRecorder slowTicks = this.slowTicks;
         if (slowTicks != null) {
-            slowTicks.sample(nanos, thread, stack, frames);
+            slowTicks.sample(nanos, thread, stack, frames, weight);
         }
     }
 

@@ -87,7 +87,8 @@ public class AsyncSampler extends AbstractSampler {
         this.forceNanoTime = forceNanoTime || sendsSlowTickSamples();
         if (sendsSlowTickSamples()) {
             dataAggregator.setSampleListener(segment ->
-                    recordSlowTickSample(segment.getTime(), segment.getThreadName(), segment.getStackTrace(), SlowTickTrees.ASYNC));
+                    recordSlowTickSample(segment.getTime(), segment.getThreadName(), segment.getStackTrace(), SlowTickTrees.ASYNC,
+                            (int) Math.max(1, Math.round((double) segment.getValue() / this.interval)))); // batched samples
         }
         this.profilerAccess = AsyncProfilerAccess.getInstance(platform);
         this.scheduler = new SparkScheduledThreadPoolExecutor(1, new SparkThreadFactory("spark-async-sampler-worker", false));

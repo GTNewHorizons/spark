@@ -133,8 +133,10 @@ public class SlowTickTreesTest {
         endTick(1_600);
         SlowTickStatistics.Builder proto = SlowTickStatistics.newBuilder();
         this.trees.export(proto);
-        assertEquals(Arrays.asList("Main.run", "Common.call"), proto.getFramesList()); // 1 of 400 is under 1%
-        assertEquals(Arrays.asList(400, 399), proto.getTrees(0).getCountsList());
+        // 1 of 400 is under 1%: its time goes to one "(smaller calls)" under its caller, not to the caller's own
+        assertEquals(Arrays.asList("Main.run", "Common.call", SlowTickTrees.SMALLER_CALLS), proto.getFramesList());
+        assertEquals(Arrays.asList(400, 399, 1), proto.getTrees(0).getCountsList());
+        assertEquals(Arrays.asList(1, 1, 2), proto.getTrees(0).getParentOffsetsList());
     }
 
     @Test
@@ -154,12 +156,85 @@ public class SlowTickTreesTest {
         SlowTickStatistics.Builder proto = SlowTickStatistics.newBuilder();
         this.trees.export(proto);
         SlowTickTree tree = proto.getTrees(0);
-        assertEquals(SlowTickTrees.MAX_NODES, tree.getFramesCount());
+        int smaller = proto.getFramesList().indexOf(SlowTickTrees.SMALLER_CALLS);
+        assertEquals(SlowTickTrees.MAX_NODES, tree.getFramesList().stream().filter(f -> f != smaller).count());
         assertTrue(proto.getFramesList().contains("Call44.depth40")); // the busiest, whole
         assertTrue(!proto.getFramesList().contains("Call0.depth1")); // the least busy: no room left
         for (int i = 0; i < tree.getFramesCount(); i++) {
             assertTrue(tree.getParentOffsets(i) <= i + 1); // every call's caller came before it
         }
+    }
+
+    @Test
+    public void startupTicksDontCrowdOutLaterOnes() { // a background profile that later drops its first windows
+        for (int i = 0; i < SlowTickTrees.MAX_TREES; i++) {
+            this.trees.tickStarted();
+            sampleAt(1, "Startup.run");
+            endTick(5_000, 1);
+        }
+        for (int i = 0; i < SlowTickTrees.MAX_TREES; i++) {
+            this.trees.tickStarted();
+            sampleAt(1, "Later.run");
+            endTick(300 + i, 2);
+        }
+        this.trees.prune(window -> window < 2);
+        SlowTickStatistics.Builder proto = SlowTickStatistics.newBuilder();
+        this.trees.export(proto);
+        assertEquals(SlowTickTrees.MAX_TREES, proto.getTreesCount());
+        assertEquals(Arrays.asList("Later.run"), proto.getFramesList());
+    }
+
+    @Test
+    public void ticksWithEnoughLongerOnesAfterThemGo() {
+        for (int i = 0; i < 200; i++) {
+            this.trees.tickStarted();
+            sampleAt(1, "Main.run");
+            endTick(i % 2 == 0 ? 150 : 1_000 + i, 1 + i / 10); // short ones never make the top 20 of what follows
+        }
+        assertTrue(this.trees.treeCount() <= SlowTickTrees.MAX_KEPT, this.trees.treeCount() + " trees");
+        for (int i = 0; i < 100; i++) {
+            this.trees.tickStarted();
+            sampleAt(1, "Main.run");
+            endTick(5_000 - i, 100 + i); // each shorter than the one before: nothing is ever outranked
+        }
+        assertEquals(SlowTickTrees.MAX_KEPT, this.trees.treeCount());
+        SlowTickStatistics.Builder proto = SlowTickStatistics.newBuilder();
+        this.trees.export(proto);
+        for (SlowTickTree tree : proto.getTreesList()) {
+            assertTrue(tree.getDuration() > 5_000 - SlowTickTrees.MAX_TREES, tree.getDuration() + " ms"); // the longest
+        }
+    }
+
+    @Test
+    public void aTickTooLongForAllItsSamplesSaysWhatTheyCover() {
+        this.trees.tickStarted();
+        for (int i = 0; i < SlowTickTrees.MAX_PENDING + 500; i++) {
+            sampleAt(i * 4 + 1, "Main.run");
+        }
+        endTick(20_000);
+        SlowTickStatistics.Builder proto = SlowTickStatistics.newBuilder();
+        this.trees.export(proto);
+        SlowTickTree tree = proto.getTrees(0);
+        assertEquals(SlowTickTrees.MAX_PENDING, tree.getSamples());
+        assertEquals((SlowTickTrees.MAX_PENDING - 1) * 4 + 1, tree.getCovered(), 0.01); // up to the last sample kept
+
+        this.trees.tickStarted();
+        sampleAt(1, "Main.run");
+        endTick(10_000); // the next tick has room again
+        this.trees.export(proto.clear());
+        assertEquals(0f, proto.getTrees(1).getCovered());
+    }
+
+    @Test
+    public void batchedSamplesCountForAll() { // async-profiler's wall clock samples a waiting thread in batches
+        this.trees.tickStarted();
+        endTick(300);
+        this.trees.add(1_100 * MS, this.me, stack("Main.run", "Lock.park"), SlowTickTrees.JAVA, 9);
+        this.trees.add(1_200 * MS, this.me, stack("Main.run", "Work.run"), SlowTickTrees.JAVA, 1);
+        SlowTickStatistics.Builder proto = SlowTickStatistics.newBuilder();
+        this.trees.export(proto);
+        assertEquals(10, proto.getTrees(0).getSamples());
+        assertEquals(Arrays.asList(10, 9, 1), proto.getTrees(0).getCountsList());
     }
 
     @Test
@@ -193,8 +268,9 @@ public class SlowTickTreesTest {
         this.trees.export(proto);
         int size = proto.build().getSerializedSize();
         assertTrue(size < 128 * 1024, size + " bytes");
+        int smaller = proto.getFramesList().indexOf(SlowTickTrees.SMALLER_CALLS);
         for (SlowTickTree tree : proto.getTreesList()) {
-            assertTrue(tree.getFramesCount() <= SlowTickTrees.MAX_NODES);
+            assertTrue(tree.getFramesList().stream().filter(f -> f != smaller).count() <= SlowTickTrees.MAX_NODES);
         }
     }
 
@@ -207,9 +283,13 @@ public class SlowTickTreesTest {
     }
 
     private void endTick(long durationMs) {
+        endTick(durationMs, 1);
+    }
+
+    private void endTick(long durationMs, int window) {
         long start = this.now.get() / MS - 1_000; // ms since the test's profile started
         this.now.addAndGet(durationMs * MS);
-        this.trees.tickEnded(durationMs, start, 1);
+        this.trees.tickEnded(durationMs, start, window);
     }
 
     /** Frames given root first, as a stack trace has them the other way round. */

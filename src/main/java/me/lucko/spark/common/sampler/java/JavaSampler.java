@@ -166,8 +166,9 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             }
 
             int window = ProfilingWindowUtils.monotonicTimeToWindow(time);
-            long nanos = System.nanoTime();
+            long before = System.nanoTime();
             ThreadSample[] threadDumps = this.threadDumper.sampleThreads(this.threadBean);
+            long nanos = before + (System.nanoTime() - before) / 2; // the dump waits for a safepoint: its middle
             this.workerPool.execute(new InsertDataTask(threadDumps, window, nanos));
         } catch (Throwable t) {
             stop(false);

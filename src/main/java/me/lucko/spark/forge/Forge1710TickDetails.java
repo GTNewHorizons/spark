@@ -23,6 +23,7 @@ package me.lucko.spark.forge;
 import me.lucko.spark.common.monitor.tick.TickDetails;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 
@@ -62,8 +63,24 @@ public final class Forge1710TickDetails implements TickDetails.Provider {
             if (world == null || (!all && dimension != 0)) {
                 continue;
             }
-            worlds.merge(world.provider.getDimensionName(), e.getValue()[tick % 100], Long::sum);
+            worlds.merge(worldName(world), e.getValue()[tick % 100], Long::sum);
         }
-        return TickDetails.of(worlds, this.chunkLoads.tickLoads(), tick % SAVE_EVERY == 0);
+        return TickDetails.of(worlds, this.chunkLoads.tickLoads(), tick % SAVE_EVERY == 0 && saving());
+    }
+
+    /** false after /save-off: the save tick then only saves the players. */
+    private static boolean saving() {
+        for (WorldServer world : DimensionManager.getWorlds()) {
+            if (!world.levelSaving) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The world's name, or "DIM id" for a mod's world that has none. */
+    static String worldName(World world) {
+        String name = world.provider.getDimensionName();
+        return name != null ? name : "DIM " + world.provider.dimensionId;
     }
 }
