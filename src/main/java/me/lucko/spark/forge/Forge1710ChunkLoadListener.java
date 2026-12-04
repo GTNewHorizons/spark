@@ -22,6 +22,7 @@ package me.lucko.spark.forge;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.relauncher.ReflectionHelper;
+import me.lucko.spark.common.platform.world.BukkitUnloadQueue;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.platform.world.UnloadQueue;
 import net.minecraft.world.World;
@@ -33,6 +34,7 @@ import net.minecraftforge.event.world.WorldEvent;
 
 import java.lang.reflect.Field;
 import java.util.Set;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -78,12 +80,15 @@ public final class Forge1710ChunkLoadListener {
                 unloadQueue = ReflectionHelper.findField(ChunkProviderServer.class, "chunksToUnload", "field_73248_b");
             }
             int dimension = world.provider.dimensionId;
-            Set<Long> wrapped = UnloadQueue.wrap((Set<Long>) unloadQueue.get(provider),
-                    key -> this.tracker.onUnloadQueued(dimension, (int) key, (int) (key >> 32), UNLOAD_CAUSE));
+            LongConsumer listener = key -> this.tracker.onUnloadQueued(dimension, (int) key, (int) (key >> 32), UNLOAD_CAUSE);
+            Object queue = unloadQueue.get(provider);
+            Object wrapped = queue instanceof Set
+                    ? UnloadQueue.wrap((Set<Long>) queue, listener)
+                    : BukkitUnloadQueue.wrap(queue, listener); // Thermos and other Bukkit hybrids
             if (wrapped != null) {
                 unloadQueue.set(provider, wrapped);
             }
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             // no unload causes for this world; loads are still counted
         }
     }

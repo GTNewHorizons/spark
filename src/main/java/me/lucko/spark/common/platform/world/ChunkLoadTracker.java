@@ -70,6 +70,7 @@ public final class ChunkLoadTracker {
             "java.", "javax.", "sun.", "jdk.",
             "me.lucko.spark.",
             "it.unimi.dsi.fastutil.",
+            "org.bukkit.craftbukkit.util.LongHashSet",
             "net.minecraft.world.gen.ChunkProviderServer",
     };
 

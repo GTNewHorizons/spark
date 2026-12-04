@@ -39,9 +39,9 @@ What reports show:
 - **Chunk load churn**: profiles count chunk loads per chunk and list the chunks loaded 4 times or more (machines or
   cables reaching into unloaded chunks), with what loaded them (the first method outside Minecraft's and Forge's chunk
   code, found from at most 100 stack walks a second), and with what queued their unloads (a world save, the last
-  player leaving, a mod), sampled the same way through a wrapper around each world's unload queue (vanilla's or
-  Hodgepodge's). Server worlds only; the reader shows them too. Counts start over every hour of a long profile (like
-  the background profiler's), so they cover the last one to two hours.
+  player leaving, a mod), sampled the same way through a wrapper around each world's unload queue (vanilla's,
+  Hodgepodge's or Thermos's). Server worlds only; the reader shows them too. Counts start over every hour of a long
+  profile (like the background profiler's), so they cover the last one to two hours.
 - **Slow ticks**: profiles keep the 500 slowest ticks of 50 ms or more, when each ran and how long garbage collection
   paused the game during it, plus counts of all slow ticks by length, over the hour of history the profile keeps.
   On a server each listed tick also says what it did, measured rather than sampled: the time its slowest worlds took
