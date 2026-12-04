@@ -30,9 +30,12 @@ import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
+
 import java.util.TreeMap;
 import java.util.function.IntPredicate;
 import java.util.function.LongSupplier;
@@ -232,7 +235,8 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         SlowTickStatistics.Builder proto;
         synchronized (this) {
             proto = statistics();
-            trees = this.trees == null ? null : this.trees.snapshot(); // with the ticks listed: each tree is of one
+            Set<Long> listed = new HashSet<>(proto.getStartsList()); // a slow tick's start, in ms, is its own
+            trees = this.trees == null ? null : this.trees.snapshot(listed::contains);
         }
         if (trees != null) {
             trees.export(proto); // outside the lock: building the trees can take a while

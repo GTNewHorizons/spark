@@ -179,7 +179,31 @@ public class SlowTickRecorderTest {
     }
 
     @Test
+    public void treesAreOnlyOfListedTicks() { // a sampled 100 ms tick, then more slower ones than are listed
+        AtomicLong nanos = new AtomicLong(5_000_000_000L);
+        SlowTickTrees trees = new SlowTickTrees(nanos::get);
+        this.recorder.recordTrees(trees);
+        String me = Thread.currentThread().getName();
+        StackTraceElement[] stack = {new StackTraceElement("Main", "run", null, -1)};
+        this.recorder.onTickStart();
+        this.recorder.sample(nanos.get() + 10_000_000L, me, stack, SlowTickTrees.JAVA);
+        this.now.addAndGet(100);
+        nanos.addAndGet(100_000_000L);
+        this.recorder.onTick(100);
+        for (int i = 0; i < SlowTickRecorder.MAX_LISTED; i++) { // their samples haven't come yet
+            this.recorder.onTickStart();
+            this.now.addAndGet(105);
+            nanos.addAndGet(105_000_000L);
+            this.recorder.onTick(105);
+        }
+        SlowTickStatistics stats = this.recorder.toProto();
+        assertEquals(SlowTickRecorder.MAX_LISTED, stats.getStartsCount());
+        assertEquals(0, stats.getTreesCount());
+    }
+
+    @Test
     public void noDetailsWithoutAProvider() {
+
         tick(400, 0);
         SlowTickStatistics stats = this.recorder.toProto();
         assertEquals(0, stats.getWorldCountsCount());

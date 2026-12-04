@@ -39,6 +39,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.IntPredicate;
+import java.util.function.LongPredicate;
+
 import java.util.function.LongSupplier;
 
 /**
@@ -327,13 +329,18 @@ public final class SlowTickTrees {
 
     /** Adds the frame table and the MAX_TREES longest ticks' trees, in the order the ticks ran. */
     public void export(SlowTickStatistics.Builder proto) {
-        snapshot().export(proto);
+        snapshot(start -> true).export(proto);
     }
 
-    /** The trees to send: taken with the list of slow ticks, so each is of a tick listed. */
-    public synchronized Snapshot snapshot() {
+    /**
+     * The trees to send, taken with the list of slow ticks.
+     *
+     * @param listed whether the tick starting then (ms since the profile started) is listed: only those get a tree
+     */
+    public synchronized Snapshot snapshot(LongPredicate listed) {
         List<Tree> trees = new ArrayList<>(this.kept.values());
-        trees.removeIf(tree -> !tree.sampled); // its samples haven't come yet: the next tree takes its place
+        // without samples yet the next tree takes its place
+        trees.removeIf(tree -> !tree.sampled || !listed.test(tree.start));
         if (trees.size() > MAX_TREES) {
             List<Tree> longest = new ArrayList<>(trees);
             longest.sort((a, b) -> Float.compare(b.duration, a.duration));
