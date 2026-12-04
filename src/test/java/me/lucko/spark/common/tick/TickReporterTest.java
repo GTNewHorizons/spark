@@ -103,4 +103,35 @@ public class TickReporterTest {
         assertTrue(durations.get(0) > 0);
     }
 
+    @Test
+    public void simpleReporterSaysWhenTheTickRan() { // GTNH: callbacks called late still know the tick's bounds
+        SimpleTickReporter reporter = new SimpleTickReporter() {
+            @Override
+            public void start() {
+
+            }
+        };
+        long[] got = new long[3];
+        reporter.addCallback(new TickReporter.Callback() {
+            @Override
+            public void onTick(double duration) {
+                throw new AssertionError("the timed one is called");
+            }
+
+            @Override
+            public void onTick(double duration, long startNanos, long endNanos) {
+                got[0] = (long) (duration * 1_000_000);
+                got[1] = startNanos;
+                got[2] = endNanos;
+            }
+        });
+        long before = System.nanoTime();
+        reporter.onStart();
+        reporter.onEnd();
+        long after = System.nanoTime();
+        assertTrue(got[1] - before >= 0 && after - got[2] >= 0 && got[2] - got[1] >= 0);
+        assertTrue(Math.abs(got[2] - got[1] - got[0]) <= 1);
+    }
+
+
 }

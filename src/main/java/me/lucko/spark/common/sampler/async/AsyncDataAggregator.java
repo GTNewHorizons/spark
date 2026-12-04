@@ -26,6 +26,8 @@ import me.lucko.spark.common.sampler.node.StackTraceNode;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
+import java.util.function.Consumer;
+
 /**
  * Data aggregator for {@link AsyncSampler}.
  */
@@ -35,8 +37,28 @@ public class AsyncDataAggregator extends AbstractDataAggregator implements AutoC
     private static final StackTraceNode.Describer<AsyncStackTraceElement> STACK_TRACE_DESCRIBER = (element, parent) ->
             new StackTraceNode.AsyncDescription(element.getClassName(), element.getMethodName(), element.getMethodDescription());
 
+    /** GTNH: sees every sample read, before any is filtered out */
+    private volatile Consumer<ProfileSegment> sampleListener;
+
     protected AsyncDataAggregator(ThreadGrouper threadGrouper, boolean ignoreSleeping) {
         super(threadGrouper, ignoreSleeping);
+    }
+
+    /**
+     * GTNH: also gives each sample read to the listener (for the slow ticks' call trees).
+     */
+    public void setSampleListener(Consumer<ProfileSegment> listener) {
+        this.sampleListener = listener;
+    }
+
+    /**
+     * GTNH: called with each sample read, before {@link #insertData}.
+     */
+    public void onSample(ProfileSegment element) {
+        Consumer<ProfileSegment> listener = this.sampleListener;
+        if (listener != null) {
+            listener.accept(element);
+        }
     }
 
     @Override

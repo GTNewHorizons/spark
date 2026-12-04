@@ -21,30 +21,22 @@
 package me.lucko.spark.forge;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import me.lucko.spark.common.tick.SimpleTickReporter;
 import me.lucko.spark.common.tick.TickReporter;
 
 public class Forge1710TickReporter extends SimpleTickReporter implements TickReporter {
-    // Listens to the one tick event it needs: a TickEvent listener would also run for every player and world tick.
+    // A tick runs from the first START handler to the last END handler. FML calls the listeners of a tick event before
+    // those of its parent TickEvent at the same priority, and mods listen to either (AE2's grid update is a TickEvent
+    // END handler): so the start on the tick event at HIGHEST, the end on TickEvent at LOWEST. That is after every END
+    // handler but other LOWEST TickEvent ones registered later: spark registers as the server starts, after most mods.
+
     private final Object listener;
 
     public Forge1710TickReporter(TickEvent.Type type) {
         this.listener = type == TickEvent.Type.SERVER ? new ServerTicks(this) : new ClientTicks(this);
-    }
-
-    void onTick(TickEvent e) {
-        switch (e.phase) {
-            case START:
-                onStart();
-                break;
-            case END:
-                onEnd();
-                break;
-            default:
-                throw new AssertionError(e.phase);
-        }
     }
 
     @Override
@@ -66,9 +58,18 @@ public class Forge1710TickReporter extends SimpleTickReporter implements TickRep
             this.reporter = reporter;
         }
 
-        @SubscribeEvent
-        public void onTick(TickEvent.ServerTickEvent e) {
-            this.reporter.onTick(e);
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public void onStart(TickEvent.ServerTickEvent e) {
+            if (e.phase == TickEvent.Phase.START) {
+                this.reporter.onStart();
+            }
+        }
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public void onEnd(TickEvent e) {
+            if (e.type == TickEvent.Type.SERVER && e.phase == TickEvent.Phase.END) {
+                this.reporter.onEnd();
+            }
         }
     }
 
@@ -79,9 +80,18 @@ public class Forge1710TickReporter extends SimpleTickReporter implements TickRep
             this.reporter = reporter;
         }
 
-        @SubscribeEvent
-        public void onTick(TickEvent.ClientTickEvent e) {
-            this.reporter.onTick(e);
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public void onStart(TickEvent.ClientTickEvent e) {
+            if (e.phase == TickEvent.Phase.START) {
+                this.reporter.onStart();
+            }
+        }
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public void onEnd(TickEvent e) {
+            if (e.type == TickEvent.Type.CLIENT && e.phase == TickEvent.Phase.END) {
+                this.reporter.onEnd();
+            }
         }
     }
 

@@ -38,8 +38,9 @@ public abstract class SimpleTickReporter extends AbstractTickReporter {
             return;
         }
 
-        double duration = (System.nanoTime() - this.start) / 1000000d;
-        onTick(duration);
+        long end = System.nanoTime();
+        onTick((end - this.start) / 1000000d, this.start, end);
+
     }
 
     @Override

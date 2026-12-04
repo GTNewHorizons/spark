@@ -21,6 +21,7 @@
 package me.lucko.spark.common.sampler.java;
 
 import me.lucko.spark.common.SparkPlatform;
+import me.lucko.spark.common.monitor.tick.SlowTickTrees;
 import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
 import me.lucko.spark.common.sampler.SamplerSettings;
@@ -39,6 +40,7 @@ import me.lucko.spark.proto.SparkSamplerProtos.SamplerData;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
 import java.util.Set;
+
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -52,7 +54,11 @@ import java.util.function.IntPredicate;
  */
 public class JavaSampler extends AbstractSampler implements Runnable {
 
+    /** GTNH: the pool can insert rounds out of order: the slow ticks' call trees are told once all up to one are in */
+    private final SampleRounds rounds = new SampleRounds(this::slowTickSamplesUntil);
+
     /** Threads of {@link #workerPool}: a live export running on one of them must not wait for the pool */
+
     private final Set<Thread> workerThreads = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService workerPool = createWorkerPool();
 
@@ -165,8 +171,10 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             }
 
             int window = ProfilingWindowUtils.monotonicTimeToWindow(time);
+            long before = System.nanoTime();
             ThreadSample[] threadDumps = this.threadDumper.sampleThreads(this.threadBean);
-            this.workerPool.execute(new InsertDataTask(threadDumps, window));
+            long nanos = before + (System.nanoTime() - before) / 2; // the dump waits for a safepoint: its middle
+            this.workerPool.execute(new InsertDataTask(threadDumps, window, nanos, this.rounds.taken(nanos)));
         } catch (Throwable t) {
             stop(false);
             this.future.completeExceptionally(t);
@@ -185,19 +193,28 @@ public class JavaSampler extends AbstractSampler implements Runnable {
     private final class InsertDataTask implements Runnable {
         private final ThreadSample[] threadDumps;
         private final int window;
+        private final long nanos; // when they were taken, for the slow ticks' call trees
+        private final SampleRounds.Round round;
 
-        InsertDataTask(ThreadSample[] threadDumps, int window) {
+        InsertDataTask(ThreadSample[] threadDumps, int window, long nanos, SampleRounds.Round round) {
             this.threadDumps = threadDumps;
             this.window = window;
+            this.nanos = nanos;
+            this.round = round;
         }
 
         @Override
         public void run() {
-            for (ThreadSample threadInfo : this.threadDumps) {
-                if (threadInfo == null || threadInfo.getThreadName() == null || threadInfo.getStackTrace() == null) {
-                    continue;
+            try {
+                for (ThreadSample threadInfo : this.threadDumps) {
+                    if (threadInfo == null || threadInfo.getThreadName() == null || threadInfo.getStackTrace() == null) {
+                        continue;
+                    }
+                    JavaSampler.this.dataAggregator.insertData(threadInfo, this.window);
+                    recordSlowTickSample(this.nanos, threadInfo.getThreadName(), threadInfo.getStackTrace(), SlowTickTrees.JAVA);
                 }
-                JavaSampler.this.dataAggregator.insertData(threadInfo, this.window);
+            } finally {
+                this.round.inserted();
             }
 
             // if we have just stepped over into a new window...
@@ -219,6 +236,11 @@ public class JavaSampler extends AbstractSampler implements Runnable {
                 JavaSampler.this.workerPool.execute(JavaSampler.this::processWindowRotate);
             }
         }
+    }
+
+    @Override
+    protected boolean sendsSlowTickSamples() {
+        return true;
     }
 
     @Override

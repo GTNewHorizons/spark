@@ -39,6 +39,36 @@ message SlowTickStatistics {
   // ms since the profile started where these counts begin: 0, or the oldest window the profile still keeps once it
   // dropped older ones (profiles longer than an hour, like the background profiler's)
   int64 since = 11;
+
+  // sparknh_data_version 3, servers only: what each listed tick did, measured (Forge's time per world). Parallel to
+  // starts, except world_indexes/world_times, which hold world_counts[i] entries for tick i, in order.
+  repeated string worlds = 12; // world names, indexed by world_indexes and chunk_load_worlds
+  repeated int32 world_counts = 13; // the slowest worlds listed for each tick (up to 3)
+  repeated int32 world_indexes = 14;
+  repeated float world_times = 15; // ms
+  repeated float other_world_times = 16; // ms in the worlds not listed
+  repeated int32 chunk_loads = 17; // chunks loaded during the tick
+  repeated int32 chunk_load_worlds = 18; // the world that loaded the most of them, -1 for none
+  repeated bool saves = 19; // Minecraft's world save ran in the tick (every 900 ticks)
+
+  // sparknh_data_version 3: call trees of the ticking thread for the longest ticks of 100 ms or more (up to 20), from
+  // the profiler's samples, for ticks still in the profile's history
+  repeated string frames = 20; // "class.method" (or "(smaller calls)"), indexed by SlowTickTree.frames
+  repeated SlowTickTree trees = 21; // in the order the ticks ran
+}
+
+// sparkNH: the call tree of one slow tick. Nodes in depth-first pre-order, as parallel arrays; the thread itself is
+// the implicit root. Calls with under 1% of the tick's samples are left out: a "(smaller calls)" frame under their
+// caller holds their time.
+message SlowTickTree {
+  int64 start = 1; // ms since the profile started, as in SlowTickStatistics.starts
+  float duration = 2; // ms
+  int32 samples = 3; // samples of the thread taken during the tick
+  repeated int32 frames = 4; // index into SlowTickStatistics.frames
+  repeated int32 parent_offsets = 5; // the parent is this many nodes back; index + 1 for the thread
+  repeated int32 counts = 6; // samples in the call and below
+  // ms of the tick the samples cover, when it ran too long to keep them all (the first 2500); unset: all of it
+  float covered = 7;
 }
 
 // sparkNH: chunk loads and unloads in the server's worlds while the profile ran, to find chunks loaded over and over

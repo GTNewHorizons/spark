@@ -21,6 +21,7 @@
 package me.lucko.spark.common.sampler.async;
 
 import me.lucko.spark.common.SparkPlatform;
+import me.lucko.spark.common.monitor.tick.SlowTickTrees;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
@@ -82,7 +83,13 @@ public class AsyncSampler extends AbstractSampler {
         super(platform, settings);
         this.sampleCollector = collector;
         this.dataAggregator = dataAggregator;
-        this.forceNanoTime = forceNanoTime;
+        // GTNH: the slow ticks' call trees match samples to ticks by System.nanoTime(), as the ticked aggregator does
+        this.forceNanoTime = forceNanoTime || sendsSlowTickSamples();
+        if (sendsSlowTickSamples()) {
+            dataAggregator.setSampleListener(segment ->
+                    recordSlowTickSample(segment.getTime(), segment.getThreadName(), segment.getStackTrace(), SlowTickTrees.ASYNC,
+                            (int) Math.max(1, Math.round((double) segment.getValue() / this.interval)))); // batched samples
+        }
         this.profilerAccess = AsyncProfilerAccess.getInstance(platform);
         this.scheduler = new SparkScheduledThreadPoolExecutor(1, new SparkThreadFactory("spark-async-sampler-worker", false));
     }
@@ -124,6 +131,11 @@ public class AsyncSampler extends AbstractSampler {
     }
 
     @Override
+    protected boolean sendsSlowTickSamples() {
+        return this.sampleCollector instanceof SampleCollector.Execution && this.platform.getTickReporter() != null;
+    }
+
+    @Override
     protected boolean rotatesWindows() {
         return !(this.sampleCollector instanceof SampleCollector.Allocation && ((SampleCollector.Allocation) this.sampleCollector).isLiveOnly());
     }
@@ -136,6 +148,7 @@ public class AsyncSampler extends AbstractSampler {
                     return;
                 }
 
+                long stopped = System.nanoTime(); // GTNH: the previous job's samples were all taken before
                 try {
                     // stop the previous job
                     previousJob.stop();
@@ -160,6 +173,8 @@ public class AsyncSampler extends AbstractSampler {
 
                 // aggregate the output of the previous job
                 previousJob.aggregate(this.dataAggregator);
+                slowTickSamplesUntil(stopped); // GTNH
+
 
                 // prune data older than the history size
                 IntPredicate predicate = ProfilingWindowUtils.keepHistoryBefore(window);

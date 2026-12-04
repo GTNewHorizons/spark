@@ -30,6 +30,7 @@ import me.lucko.spark.proto.SparkProtos;
 import java.lang.management.MemoryUsage;
 import java.time.Duration;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 
 /**
  * A metric time series backed by an array ring buffer.
@@ -41,6 +42,9 @@ public class MetricSeries<T> {
 
     /** Lock for synchronizing access to the series */
     private final ReentrantLock lock;
+
+    /** GTNH: the monotonic clock, to drop samples past retention when read, not only when one is recorded */
+    private final LongSupplier clock;
 
     /*
      * The ring buffer of samples, stored in chronological order.
@@ -61,6 +65,10 @@ public class MetricSeries<T> {
     private volatile long newestTimestamp;
 
     public MetricSeries(Duration retention, int initialCapacity) {
+        this(retention, initialCapacity, TimeUtil::monotonicCurrentTimeMillis);
+    }
+
+    MetricSeries(Duration retention, int initialCapacity, LongSupplier clock) {
         long retentionMillis = retention.toMillis();
         if (retentionMillis <= 0) {
             throw new IllegalArgumentException("retention must be > 0");
@@ -71,6 +79,7 @@ public class MetricSeries<T> {
 
         this.retentionMillis = retentionMillis;
         this.lock = new ReentrantLock();
+        this.clock = clock;
         this.timestamps = new long[initialCapacity];
         this.values = new Object[initialCapacity];
     }
@@ -130,6 +139,16 @@ public class MetricSeries<T> {
 
             this.size--;
         }
+    }
+
+    /**
+     * GTNH: removes samples past retention as of now, so a series that stopped being recorded (ping once the last
+     * player left) doesn't keep its last hour in every export.
+     *
+     * <p>Must be called with lock held.</p>
+     */
+    private void pruneStale() {
+        prune(this.clock.getAsLong() - this.retentionMillis);
     }
 
     /**
@@ -197,6 +216,7 @@ public class MetricSeries<T> {
     public int size() {
         this.lock.lock();
         try {
+            pruneStale();
             return this.size;
         } finally {
             this.lock.unlock();
@@ -206,6 +226,7 @@ public class MetricSeries<T> {
     public boolean isEmpty() {
         this.lock.lock();
         try {
+            pruneStale();
             return this.size == 0;
         } finally {
             this.lock.unlock();
@@ -220,6 +241,7 @@ public class MetricSeries<T> {
     public long oldestTimestamp() {
         this.lock.lock();
         try {
+            pruneStale();
             if (this.size == 0) {
                 return 0;
             }
@@ -235,8 +257,10 @@ public class MetricSeries<T> {
      * @return the timestamp of the newest sample, or 0 if empty
      */
     public long newestTimestamp() {
-        return this.newestTimestamp;
+        long newest = this.newestTimestamp;
+        return newest < this.clock.getAsLong() - this.retentionMillis ? 0 : newest; // GTNH: past retention, as pruneStale
     }
+
 
     /**
      * Iterates through samples in chronological order.
@@ -246,6 +270,7 @@ public class MetricSeries<T> {
     public void forEach(Consumer<T> consumer) {
         this.lock.lock();
         try {
+            pruneStale();
             for (int i = 0; i < this.size; i++) {
                 int index = indexFor(i);
                 consumer.accept(this.timestamps[index], valueAt(index));
@@ -267,6 +292,7 @@ public class MetricSeries<T> {
     public Export export() {
         this.lock.lock();
         try {
+            pruneStale();
             Export export = new Export(0, new int[this.size], new Object[this.size]);
 
             long lastTimestamp = 0;

@@ -70,11 +70,13 @@ public final class ChunkLoadTracker {
             "java.", "javax.", "sun.", "jdk.",
             "me.lucko.spark.",
             "it.unimi.dsi.fastutil.",
+            "org.bukkit.craftbukkit.util.LongHashSet",
             "net.minecraft.world.gen.ChunkProviderServer",
     };
 
     private final LongSupplier nanoTime;
     private volatile Session current;
+    private final Map<Integer, Integer> tickLoads = new HashMap<>(); // this tick's loads by dimension, for slow ticks
 
     public ChunkLoadTracker() {
         this(System::nanoTime);
@@ -109,6 +111,26 @@ public final class ChunkLoadTracker {
         Session session = this.current;
         if (session != null) {
             session.load(dimension, worldName, x, z, cause);
+            synchronized (this.tickLoads) {
+                this.tickLoads.merge(dimension, 1, Integer::sum);
+            }
+        }
+    }
+
+    /** A tick starts: the chunk loads counted for the last one are dropped. */
+    public void startTick() {
+        synchronized (this.tickLoads) {
+            if (!this.tickLoads.isEmpty()) {
+                this.tickLoads.clear();
+            }
+        }
+    }
+
+    /** Chunks loaded since the tick started, by dimension, while a profile runs. */
+    public Map<Integer, Integer> tickLoads() {
+
+        synchronized (this.tickLoads) {
+            return new HashMap<>(this.tickLoads);
         }
     }
 

@@ -24,6 +24,7 @@ import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
 import me.lucko.spark.common.monitor.tick.SlowTickRecorder;
+import me.lucko.spark.common.monitor.tick.SlowTickTrees;
 import me.lucko.spark.common.platform.SparkMetadata;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
@@ -91,7 +92,7 @@ public abstract class AbstractSampler implements Sampler {
 
     /** GTNH: chunk loads while this sampler runs, null if the platform doesn't report them */
     private ChunkLoadTracker.Session chunkLoads;
-    private SlowTickRecorder slowTicks;
+    private volatile SlowTickRecorder slowTicks;
 
     /** A set of viewer sockets linked to the sampler */
     protected List<SamplerViewerSocket> viewerSockets = new CopyOnWriteArrayList<>();
@@ -156,12 +157,55 @@ public abstract class AbstractSampler implements Sampler {
             this.chunkLoads = chunkLoadTracker.startSession(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime), this.startTime);
         }
         if (this.platform.getTickReporter() != null) {
-            this.slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows());
+            SlowTickRecorder slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows(),
+                    this.platform.getPlugin().getTickDetailsProvider());
+            if (sendsSlowTickSamples()) {
+                slowTicks.recordTrees(new SlowTickTrees(System::nanoTime, this.interval * 1000L));
+            }
+            this.slowTicks = slowTicks;
         }
     }
 
     /**
-     * GTNH: false for a profile that keeps every window, which never calls {@link #pruneSparkNHData}.
+     * GTNH: true if this sampler gives its execution samples to {@link #recordSlowTickSample}, for the slow ticks' call
+     * trees.
+     */
+    protected boolean sendsSlowTickSamples() {
+        return false;
+    }
+
+    /**
+     * GTNH: a sample for the slow ticks' call trees.
+     *
+     * @param nanos when it was taken, {@link System#nanoTime()}
+     */
+    protected <T> void recordSlowTickSample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames) {
+        recordSlowTickSample(nanos, thread, stack, frames, 1);
+    }
+
+    /** @param weight how many samples it stands for */
+    protected <T> void recordSlowTickSample(long nanos, String thread, T[] stack, SlowTickTrees.Frames<T> frames, int weight) {
+        SlowTickRecorder slowTicks = this.slowTicks;
+        if (slowTicks != null) {
+            slowTicks.sample(nanos, thread, stack, frames, weight);
+        }
+    }
+
+    /**
+     * GTNH: every sample taken before this time was given to {@link #recordSlowTickSample}.
+     *
+     * @param nanos {@link System#nanoTime()}
+     */
+    protected void slowTickSamplesUntil(long nanos) {
+        SlowTickRecorder slowTicks = this.slowTicks;
+        if (slowTicks != null) {
+            slowTicks.samplesUntil(nanos);
+        }
+    }
+
+    /**
+     * GTNH: false for a profile that keeps every window
+, which never calls {@link #pruneSparkNHData}.
      */
     protected boolean rotatesWindows() {
         return true;

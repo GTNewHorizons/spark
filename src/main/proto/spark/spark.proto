@@ -20,6 +20,7 @@ message PlatformMetadata {
   //   1: this field only, the data is otherwise exactly upstream's
   //   2: WorldStatistics.tile_entities, WorldStatistics.forced_chunks, SamplerData.chunk_loads, SamplerData.slow_ticks,
   //      HeapData.world_objects
+  //   3: SlowTickStatistics.worlds to saves (what each slow tick did), .frames and .trees (their call trees)
   int32 sparknh_data_version = 1000;
 
   // replaced
