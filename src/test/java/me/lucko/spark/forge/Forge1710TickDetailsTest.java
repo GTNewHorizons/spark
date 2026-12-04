@@ -30,21 +30,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public class Forge1710TickDetailsTest {
 
     @Test
-    public void onlyWorldsThatTickedCount() { // the nether disallowed on Forge: only the overworld writes its time
-        Map<Integer, long[]> times = new HashMap<>();
-        times.put(0, new long[100]);
-        times.put(1, new long[100]);
-        times.put(7, new long[100]); // loaded during the tick, didn't tick
-        times.get(0)[5] = 40;
-        times.get(1)[5] = 30; // from 100 ticks before
-        Map<Integer, Long> before = new HashMap<>();
-        before.put(0, 10L);
-        before.put(1, 30L);
-        Map<Integer, Long> ticked = Forge1710TickDetails.ticked(times, 5, before);
+    public void readsEachTickedWorldsSlot() {
+        Map<Integer, long[]> rings = new HashMap<>();
+        rings.put(0, new long[100]);
+        rings.put(-1, new long[100]);
+        rings.get(0)[5] = 40;
+        rings.get(-1)[5] = 30;
+        rings.get(-1)[4] = 99; // the tick before
         Map<Integer, Long> expected = new HashMap<>();
         expected.put(0, 40L);
-        assertEquals(expected, ticked);
+        expected.put(-1, 30L);
+        assertEquals(expected, Forge1710TickDetails.times(rings, 5));
     }
+
 
     @Test
     public void worldsWithTheSameNameSayTheirDimension() { // Bukkit's extra worlds are all "Overworld"

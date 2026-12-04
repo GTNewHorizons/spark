@@ -92,5 +92,10 @@ public final class TickDetails {
 
         /** As a slow tick ends, on the thread that ticks. Called again for the same tick by each profile running. */
         TickDetails capture();
+
+        /** The profile ended. */
+        default void close() {
+        }
     }
+
 }
