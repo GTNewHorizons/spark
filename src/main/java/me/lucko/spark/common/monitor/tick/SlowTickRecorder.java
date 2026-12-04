@@ -138,6 +138,15 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
         }
     }
 
+    /** @see SlowTickTrees#samplesUntil */
+    public void samplesUntil(long nanos) {
+        SlowTickTrees trees = this.trees;
+        if (trees != null) {
+            trees.samplesUntil(nanos);
+        }
+    }
+
+
     @Override
     public void onTick(double duration) {
         ended(duration, 0, 0, false);
@@ -212,7 +221,11 @@ public class SlowTickRecorder implements TickReporter.Callback, AutoCloseable {
     @Override
     public void close() {
         this.reporter.removeCallback(this);
+        if (this.details != null) {
+            this.details.close();
+        }
     }
+
 
     public SlowTickStatistics toProto() {
         SlowTickTrees.Snapshot trees;

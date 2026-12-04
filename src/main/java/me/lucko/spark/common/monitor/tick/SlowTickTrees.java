@@ -48,15 +48,17 @@ import java.util.function.LongSupplier;
  * <p>Samples come with the {@link System#nanoTime()} they were taken at. The Java sampler sends them as it takes them:
  * those of a tick still running wait here until it ends, then go to its tree if it is kept, else are dropped.
  * async-profiler's come when its output is read, a minute later, and go straight to the tree of the tick they fell
- * in.</p>
+ * in. Once the sampler says all samples of a tick came ({@link #samplesUntil}), its tree keeps only the calls it would
+ * send, or goes if it got none.</p>
  */
 public final class SlowTickTrees {
     /** Ticks this long or longer get a tree... */
     public static final double THRESHOLD = 100; // ms
     /**
-     * ...the longest this many of them are sent, of the windows the profile kept. A tree stays until MAX_TREES longer
-     * ticks came in its window or after, so a profile that drops its oldest windows still has the longest ticks of the
-     * rest (long startup ticks don't crowd them out): at most MAX_TREES per window are kept.
+     * ...the longest this many of them with samples are sent, of the windows the profile kept. A tree stays until
+     * MAX_TREES longer ticks with samples came in its window or after, so a profile that drops its oldest windows still
+     * has the longest ticks of the rest (long startup ticks don't crowd them out), and ticks whose samples haven't come
+     * yet don't push out those that have: at most MAX_TREES with samples per window are kept.
      */
     public static final int MAX_TREES = 20;
     /** Samples of a tick, at most: 10 s at the default 4 ms. Past it, the rest of the tick is left out. */
@@ -65,10 +67,8 @@ public final class SlowTickTrees {
     public static final String SMALLER_CALLS = "(smaller calls)";
     /** At export, calls with less than this share of their tick's samples are left out (in their caller's time). */
     static final double MIN_SHARE = 0.01;
-    /** At export, a tree keeps at most this many calls, the busiest (a call only with its caller). */
+    /** A tree keeps at most this many calls, the busiest (a call only with its caller), once all its samples came. */
     static final int MAX_NODES = 1000;
-    /** A tree with more calls than this keeps only those it would send, so far (later samples can bring them back). */
-    static final int MAX_STORED_NODES = 2 * MAX_NODES;
     static final int MAX_DEPTH = 300;
 
     /** How to name the frames of a stack. */
@@ -103,6 +103,7 @@ public final class SlowTickTrees {
     };
 
     private final LongSupplier nanoTime;
+    private final long interval; // ns between samples
     private volatile String thread; // the thread that ticks, named as samples name it
     private final TreeMap<Long, Tree> kept = new TreeMap<>(); // by the tick's start, ns
     private final List<Sample> pending = new ArrayList<>(); // samples of the tick running now (or none yet)
@@ -110,11 +111,18 @@ public final class SlowTickTrees {
     private int pendingWeight;
     private long turnedAway = NONE; // ns: the first sample past MAX_SAMPLES of the tick running now
     private final Queue<Tree> undrained = new ConcurrentLinkedQueue<>(); // trees with samples still to add
+    private final Deque<Tree> incomplete = new ArrayDeque<>(); // trees whose samples may still come, as their ticks ended
     private static final long NONE = Long.MIN_VALUE;
 
-    public SlowTickTrees(LongSupplier nanoTime) {
+    /** @param interval ns between samples */
+    public SlowTickTrees(LongSupplier nanoTime, long interval) {
         this.nanoTime = nanoTime;
+        this.interval = interval;
         this.lastEnd = nanoTime.getAsLong();
+    }
+
+    SlowTickTrees(LongSupplier nanoTime) {
+        this(nanoTime, 4_000_000);
     }
 
     /** On the thread that ticks, as a tick starts. */
@@ -148,18 +156,15 @@ public final class SlowTickTrees {
         Tree tree = null;
         synchronized (this) {
             if (duration >= THRESHOLD) {
-                int longer = 0; // longer ticks in this window
-                for (Iterator<Tree> it = this.kept.values().iterator(); it.hasNext(); ) {
-                    Tree kept = it.next();
-                    if (kept.duration > duration) {
-                        longer += kept.window == window ? 1 : 0;
-                    } else if (++kept.longerAfter >= MAX_TREES) {
-                        it.remove(); // never among the longest MAX_TREES of the windows from its own on
+                int longer = 0; // longer ticks with samples in this window
+                for (Tree kept : this.kept.values()) {
+                    if (kept.sampled && kept.window == window && kept.duration > duration) {
+                        longer++;
                     }
                 }
                 if (longer < MAX_TREES) {
-                    tree = new Tree(startNanos, end, start, (float) duration, window);
-                    tree.longerAfter = longer;
+                    tree = new Tree(startNanos, end, start, (float) duration, window, this.interval);
+                    tree.outranked = longer;
                 }
             }
             if (!this.pending.isEmpty()) {
@@ -185,6 +190,10 @@ public final class SlowTickTrees {
 
             if (tree != null) {
                 this.kept.put(startNanos, tree); // samples find it from here on
+                this.incomplete.add(tree);
+                if (!tree.waiting.isEmpty()) {
+                    sampled(tree);
+                }
             }
             this.lastEnd = end;
         }
@@ -219,8 +228,9 @@ public final class SlowTickTrees {
             if (tree == null) {
                 if (nanos - this.lastEnd > 0) { // its tick hasn't ended yet
                     int room = MAX_SAMPLES - this.pendingWeight;
-                    if (room < weight && (this.turnedAway == NONE || nanos - this.turnedAway < 0)) {
-                        this.turnedAway = nanos;
+                    long cut = nanos + Math.max(room, 0) * this.interval; // a batch's time is its first sample's
+                    if (room < weight && (this.turnedAway == NONE || cut - this.turnedAway < 0)) {
+                        this.turnedAway = cut;
                     }
                     if (room > 0) {
                         this.pending.add(room < weight ? sample.withWeight(room) : sample);
@@ -229,8 +239,53 @@ public final class SlowTickTrees {
                 }
                 return;
             }
+            if (!tree.sampled) {
+                sampled(tree);
+            }
         }
         tree.log(sample);
+    }
+
+    /** A tree got its first sample: it now counts against the shorter ticks of its window and before. */
+    private void sampled(Tree tree) {
+        tree.sampled = true;
+        for (Iterator<Tree> it = this.kept.values().iterator(); it.hasNext(); ) {
+            Tree other = it.next();
+            if (other != tree && other.window <= tree.window && outranks(tree, other) && ++other.outranked >= MAX_TREES) {
+                it.remove(); // never among the longest MAX_TREES of the windows from its own on
+            }
+        }
+    }
+
+    private static boolean outranks(Tree a, Tree b) {
+        return a.duration > b.duration || a.duration == b.duration && a.startNanos - b.startNanos > 0;
+    }
+
+    /**
+     * Off the server thread, once every sample taken before this time was given: the trees of the ticks that ended by
+     * then keep only the calls they would send, and those that got no samples go.
+     *
+     * @param nanos {@link System#nanoTime()}
+     */
+    public void samplesUntil(long nanos) {
+        drain();
+        List<Tree> done = new ArrayList<>();
+        synchronized (this) {
+            while (!this.incomplete.isEmpty() && this.incomplete.peekFirst().end - nanos <= 0) {
+                Tree tree = this.incomplete.pollFirst();
+                if (this.kept.get(tree.startNanos) != tree) {
+                    continue; // pruned or outranked
+                }
+                if (tree.sampled) {
+                    done.add(tree);
+                } else {
+                    this.kept.remove(tree.startNanos);
+                }
+            }
+        }
+        for (Tree tree : done) {
+            tree.compact();
+        }
     }
 
     private void drain() {
@@ -243,6 +298,7 @@ public final class SlowTickTrees {
     /** Drops the trees of ticks in windows the profile dropped. */
     public synchronized void prune(IntPredicate windows) {
         this.kept.values().removeIf(tree -> windows.test(tree.window));
+        this.incomplete.removeIf(tree -> windows.test(tree.window));
     }
 
     synchronized int treeCount() {
@@ -254,7 +310,15 @@ public final class SlowTickTrees {
         int nodes = 0;
         for (Tree tree : this.kept.values()) {
             synchronized (tree) {
-                nodes += tree.nodes;
+                Deque<Node> next = new ArrayDeque<>();
+                next.push(tree.root);
+                while (!next.isEmpty()) {
+                    Node node = next.pop();
+                    if (node.children != null) {
+                        nodes += node.children.size();
+                        node.children.forEach(next::push);
+                    }
+                }
             }
         }
         return nodes;
@@ -269,6 +333,7 @@ public final class SlowTickTrees {
     /** The trees to send: taken with the list of slow ticks, so each is of a tick listed. */
     public synchronized Snapshot snapshot() {
         List<Tree> trees = new ArrayList<>(this.kept.values());
+        trees.removeIf(tree -> !tree.sampled); // its samples haven't come yet: the next tree takes its place
         if (trees.size() > MAX_TREES) {
             List<Tree> longest = new ArrayList<>(trees);
             longest.sort((a, b) -> Float.compare(b.duration, a.duration));
@@ -323,19 +388,22 @@ public final class SlowTickTrees {
         final long start; // ms since the profile started
         final float duration;
         final int window;
-        int longerAfter; // ticks at least as long, in its window or later (guarded by the SlowTickTrees)
+        final long interval; // ns between samples
+        // guarded by the SlowTickTrees:
+        int outranked; // longer ticks with samples, in its window or later
+        boolean sampled;
         final List<Sample> waiting = new ArrayList<>(); // samples taken before the tick ended, added off the server thread
         final Node root = new Node(null, null);
         private int room = MAX_SAMPLES;
         private long lostFrom = NONE; // ns: the first sample left out, past MAX_SAMPLES
-        private int nodes;
 
-        Tree(long startNanos, long end, long start, float duration, int window) {
+        Tree(long startNanos, long end, long start, float duration, int window, long interval) {
             this.startNanos = startNanos;
             this.end = end;
             this.start = start;
             this.duration = duration;
             this.window = window;
+            this.interval = interval;
         }
 
         synchronized void drain() {
@@ -360,7 +428,7 @@ public final class SlowTickTrees {
         private void insert(Sample sample) {
             int weight = Math.min(sample.weight, this.room);
             if (weight < sample.weight) {
-                lose(sample.nanos);
+                lose(sample.nanos + weight * this.interval); // a batch's time is its first sample's
             }
             if (weight == 0) {
                 return;
@@ -374,21 +442,15 @@ public final class SlowTickTrees {
                 String className = sample.frames.className(frame);
                 String methodName = sample.frames.methodName(frame);
                 Node child = node.child(className, methodName);
-                if (child == null) {
-                    child = node.addChild(className, methodName);
-                    this.nodes++;
-                }
-                node = child;
+                node = child != null ? child : node.addChild(className, methodName);
                 node.count += weight;
             }
             node.self += weight;
-            if (this.nodes > MAX_STORED_NODES) {
-                compact();
-            }
         }
 
-        /** Drops the calls export would leave out by now: their time stays in their caller's, as smaller calls. */
-        private void compact() {
+        /** All its samples came: drops the calls export would leave out, their time stays their caller's. */
+        synchronized void compact() {
+            drain();
             Set<Node> kept = busiest(this.root);
             Deque<Node> next = new ArrayDeque<>();
             next.push(this.root);
@@ -399,8 +461,8 @@ public final class SlowTickTrees {
                     node.children.forEach(next::push);
                 }
             }
-            this.nodes = kept.size();
         }
+
 
         synchronized SlowTickTree.Builder export(Map<String, Integer> frameIndexes, SlowTickStatistics.Builder proto) {
             drain();

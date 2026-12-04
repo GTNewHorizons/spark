@@ -160,7 +160,7 @@ public abstract class AbstractSampler implements Sampler {
             SlowTickRecorder slowTicks = SlowTickRecorder.start(this.platform.getTickReporter(), this.startTime, rotatesWindows(),
                     this.platform.getPlugin().getTickDetailsProvider());
             if (sendsSlowTickSamples()) {
-                slowTicks.recordTrees(new SlowTickTrees(System::nanoTime));
+                slowTicks.recordTrees(new SlowTickTrees(System::nanoTime, this.interval * 1000L));
             }
             this.slowTicks = slowTicks;
         }
@@ -192,7 +192,20 @@ public abstract class AbstractSampler implements Sampler {
     }
 
     /**
-     * GTNH: false for a profile that keeps every window, which never calls {@link #pruneSparkNHData}.
+     * GTNH: every sample taken before this time was given to {@link #recordSlowTickSample}.
+     *
+     * @param nanos {@link System#nanoTime()}
+     */
+    protected void slowTickSamplesUntil(long nanos) {
+        SlowTickRecorder slowTicks = this.slowTicks;
+        if (slowTicks != null) {
+            slowTicks.samplesUntil(nanos);
+        }
+    }
+
+    /**
+     * GTNH: false for a profile that keeps every window
+, which never calls {@link #pruneSparkNHData}.
      */
     protected boolean rotatesWindows() {
         return true;

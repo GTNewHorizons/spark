@@ -148,6 +148,7 @@ public class AsyncSampler extends AbstractSampler {
                     return;
                 }
 
+                long stopped = System.nanoTime(); // GTNH: the previous job's samples were all taken before
                 try {
                     // stop the previous job
                     previousJob.stop();
@@ -172,6 +173,8 @@ public class AsyncSampler extends AbstractSampler {
 
                 // aggregate the output of the previous job
                 previousJob.aggregate(this.dataAggregator);
+                slowTickSamplesUntil(stopped); // GTNH
+
 
                 // prune data older than the history size
                 IntPredicate predicate = ProfilingWindowUtils.keepHistoryBefore(window);

@@ -51,8 +51,10 @@ What reports show:
   24 KB at most; the reader shows them.
   The 20 slowest ticks of 100 ms or more also get their own call tree of the ticking thread, from the samples the
   profiler takes anyway (the profile's trees are per minute, so they can't tell what one tick did): the first 2500
-  samples of the tick (10 s at the default interval), calls with under 1% of them left out, at most 1000 calls a tree,
-  around 100 KB in all at worst.
+  samples of the tick (10 s at the default interval), calls with under 1% of them left out, at most 1000 calls a tree;
+  usually under 100 KB in all, more with very long frame names. With async-profiler a running profile's last minute
+  has no trees yet: its samples come when the minute ends.
+
 
 - **Forced chunks**: world stats count Forge chunk loading tickets and the chunks they force, by mod and world (how
   many tickets are for players or on entities; player names aren't sent), with up to 1024 chunk coordinates.

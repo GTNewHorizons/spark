@@ -53,7 +53,11 @@ import java.util.function.IntPredicate;
  */
 public class JavaSampler extends AbstractSampler implements Runnable {
 
+    /** GTNH: the pool inserts samples a little out of order: those this much older are taken to have all come */
+    private static final long LATE_SAMPLES = 1_000_000_000L; // ns
+
     /** Threads of {@link #workerPool}: a live export running on one of them must not wait for the pool */
+
     private final Set<Thread> workerThreads = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService workerPool = createWorkerPool();
 
@@ -205,6 +209,8 @@ public class JavaSampler extends AbstractSampler implements Runnable {
                 JavaSampler.this.dataAggregator.insertData(threadInfo, this.window);
                 recordSlowTickSample(this.nanos, threadInfo.getThreadName(), threadInfo.getStackTrace(), SlowTickTrees.JAVA);
             }
+            slowTickSamplesUntil(this.nanos - LATE_SAMPLES);
+
 
             // if we have just stepped over into a new window...
             int previousWindow = JavaSampler.this.lastWindow.getAndUpdate(previous -> Math.max(this.window, previous));
