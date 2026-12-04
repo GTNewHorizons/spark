@@ -20,10 +20,6 @@
 
 package me.lucko.spark.forge;
 
-import cpw.mods.fml.common.FMLCommonHandler;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
-import cpw.mods.fml.common.gameevent.TickEvent;
-import cpw.mods.fml.relauncher.Side;
 import me.lucko.spark.common.monitor.tick.TickDetails;
 import me.lucko.spark.common.platform.world.ChunkLoadTracker;
 import net.minecraft.server.MinecraftServer;
@@ -40,8 +36,10 @@ import java.util.Map;
  * {@code MinecraftServer.worldTickTimes} (a ring of 100 per dimension, at {@code tickCounter % 100}) before the tick's
  * end event, also for a world it skips (on Forge, any but the overworld without the nether allowed), and drops the ring
  * of a world it unloads at the end of the tick. So the worlds that ticked are those that fired a world tick event,
- * with the ring they had then. Minecraft saves every world when {@code tickCounter % 900 == 0}, Bukkit hybrids
- * (Thermos) every {@code autosavePeriod} ticks (bukkit.yml's ticks-per.autosave, 6000 by default; 0: never).
+ * with the ring they had then ({@link Forge1710WorldTicks}). Minecraft saves every world when
+ * {@code tickCounter % 900 == 0}, Bukkit hybrids (Thermos) every {@code autosavePeriod} ticks (bukkit.yml's
+ * ticks-per.autosave, 6000 by default; 0: never).
+
  */
 public final class Forge1710TickDetails implements TickDetails.Provider {
     private static final int SAVE_EVERY = 900;
@@ -49,14 +47,13 @@ public final class Forge1710TickDetails implements TickDetails.Provider {
 
     private final MinecraftServer server;
     private final ChunkLoadTracker chunkLoads;
-    private final WorldTicks worldTicks = new WorldTicks(this);
-    private final Map<Integer, long[]> tickedTimes = new HashMap<>(); // by dimension: the worlds that ticked this tick
-    private final Map<Integer, String> tickedNames = new HashMap<>();
+    private final Forge1710WorldTicks worldTicks;
 
-    public Forge1710TickDetails(MinecraftServer server, ChunkLoadTracker chunkLoads) {
+    public Forge1710TickDetails(MinecraftServer server, ChunkLoadTracker chunkLoads, Forge1710WorldTicks worldTicks) {
         this.server = server;
         this.chunkLoads = chunkLoads;
-        FMLCommonHandler.instance().bus().register(this.worldTicks);
+        this.worldTicks = worldTicks;
+        worldTicks.open();
     }
 
     private static Field autosavePeriod() {
@@ -71,26 +68,26 @@ public final class Forge1710TickDetails implements TickDetails.Provider {
     @Override
     public void onTickStart() {
         this.chunkLoads.startTick();
-        this.tickedTimes.clear();
-        this.tickedNames.clear();
+        this.worldTicks.startTick();
     }
 
     @Override
     public TickDetails capture() {
         int tick = this.server.getTickCounter();
-        Map<Integer, String> names = new HashMap<>(this.tickedNames);
+        Map<Integer, String> names = new HashMap<>(this.worldTicks.names());
         for (WorldServer world : DimensionManager.getWorlds()) {
             names.put(world.provider.dimensionId, worldName(world));
         }
         Map<Integer, String> labels = labels(names);
-        Map<Integer, Long> times = times(this.tickedTimes, tick % 100);
+        Map<Integer, Long> times = times(this.worldTicks.times(), tick % 100);
         return TickDetails.of(byLabel(times, labels), byLabel(this.chunkLoads.tickLoads(), labels), saves(tick));
     }
 
     @Override
     public void close() {
-        FMLCommonHandler.instance().bus().unregister(this.worldTicks);
+        this.worldTicks.close();
     }
+
 
     /** Each ticked world's time this tick, by dimension, from its ring. */
     static Map<Integer, Long> times(Map<Integer, long[]> rings, int slot) {
@@ -141,26 +138,4 @@ public final class Forge1710TickDetails implements TickDetails.Provider {
         String name = world.provider.getDimensionName();
         return name != null ? name : "DIM " + world.provider.dimensionId;
     }
-
-    // public: FML's generated event handlers call it directly
-    public static final class WorldTicks {
-        private final Forge1710TickDetails details;
-
-        WorldTicks(Forge1710TickDetails details) {
-            this.details = details;
-        }
-
-        @SubscribeEvent
-        public void onWorldTick(TickEvent.WorldTickEvent e) {
-            if (e.phase == TickEvent.Phase.END && e.side == Side.SERVER) {
-                int dimension = e.world.provider.dimensionId;
-                long[] ring = this.details.server.worldTickTimes.get(dimension); // gone by the tick's end if unloaded
-                if (ring != null) {
-                    this.details.tickedTimes.put(dimension, ring);
-                    this.details.tickedNames.put(dimension, worldName(e.world));
-                }
-            }
-        }
-    }
-
 }

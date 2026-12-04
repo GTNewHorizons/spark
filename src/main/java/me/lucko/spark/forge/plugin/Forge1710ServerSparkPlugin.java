@@ -55,9 +55,12 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     private volatile List<EntityPlayerMP> players;
     private final ChunkLoadTracker chunkLoadTracker = new ChunkLoadTracker(); // GTNH
     private final Forge1710ChunkLoadListener chunkLoadListener = new Forge1710ChunkLoadListener(this.chunkLoadTracker);
+    private Forge1710WorldTicks worldTicks; // GTNH
 
     public static Forge1710ServerSparkPlugin register(Forge1710SparkMod mod, FMLServerStartingEvent event) {
         Forge1710ServerSparkPlugin plugin = new Forge1710ServerSparkPlugin(mod, event.getServer());
+        plugin.worldTicks = new Forge1710WorldTicks(event.getServer());
+        FMLCommonHandler.instance().bus().register(plugin.worldTicks); // before enable starts the background profiler
         plugin.enable();
 
         FMLCommonHandler.instance().bus().register(plugin);
@@ -76,6 +79,7 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
     public void disable() {
         super.disable();
         FMLCommonHandler.instance().bus().unregister(this);
+        FMLCommonHandler.instance().bus().unregister(this.worldTicks);
         MinecraftForge.EVENT_BUS.unregister(this.chunkLoadListener);
     }
 
@@ -176,7 +180,8 @@ public class Forge1710ServerSparkPlugin extends Forge1710SparkPlugin {
 
     @Override
     public TickDetails.Provider getTickDetailsProvider() {
-        return new Forge1710TickDetails(this.server, this.chunkLoadTracker);
+        return new Forge1710TickDetails(this.server, this.chunkLoadTracker, this.worldTicks);
+
     }
 
     @Override
