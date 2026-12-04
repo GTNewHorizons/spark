@@ -23,6 +23,7 @@ package me.lucko.spark.common.metric;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,10 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MetricSeriesTest {
+    private final AtomicLong now = new AtomicLong(30);
 
     @Test
     public void testEmpty() {
-        MetricSeries<Double> series = new MetricSeries<>(Duration.ofMillis(10), 1);
+        MetricSeries<Double> series = new MetricSeries<>(Duration.ofMillis(10), 1, this.now::get);
         assertTrue(series.isEmpty());
         assertEquals(0, series.size());
         assertEquals(0, series.newestTimestamp());
@@ -50,7 +52,8 @@ public class MetricSeriesTest {
 
     @Test
     public void testAppend() {
-        MetricSeries<Double> series = new MetricSeries<>(Duration.ofMillis(10), 1);
+        this.now.set(2);
+        MetricSeries<Double> series = new MetricSeries<>(Duration.ofMillis(10), 1, this.now::get);
         series.record(1, 1.0);
         series.record(2, 2.0);
 
@@ -77,7 +80,7 @@ public class MetricSeriesTest {
 
     @Test
     public void testRetention() {
-        MetricSeries<Double> series = new MetricSeries<>(Duration.ofMillis(10), 1);
+        MetricSeries<Double> series = new MetricSeries<>(Duration.ofMillis(10), 1, this.now::get);
         series.record(10, 1.0);
         series.record(20, 2.0);
         series.record(30, 3.0);
@@ -90,6 +93,24 @@ public class MetricSeriesTest {
         assertEquals(20, export.startTimestampMs());
         assertArrayEquals(new int[]{0, 10}, export.timestampDeltasMs());
         assertArrayEquals(new Object[]{2.0, 3.0}, export.values());
+    }
+
+    @Test
+    public void testStaleSamplesDroppedWhenRead() { // a series that stopped: ping once the last player left
+        MetricSeries<Double> series = new MetricSeries<>(Duration.ofMillis(10), 1, this.now::get);
+        series.record(20, 1.0);
+        series.record(25, 2.0);
+
+        this.now.set(33);
+        assertEquals(1, series.size());
+        assertArrayEquals(new Object[]{2.0}, series.export().values());
+
+        this.now.set(100);
+        assertTrue(series.isEmpty());
+        assertEquals(0, series.export().values().length);
+        assertEquals(0, series.oldestTimestamp());
+        series.record(101, 3.0); // recording again works
+        assertArrayEquals(new Object[]{3.0}, series.export().values());
     }
 
 }
