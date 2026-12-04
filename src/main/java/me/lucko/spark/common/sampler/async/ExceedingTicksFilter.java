@@ -52,13 +52,19 @@ class ExceedingTicksFilter implements TickReporter.Callback {
 
     @Override
     public void onTick(double duration) {
+        long end = this.nanoTimeSource.getAsLong();
+        onTick(duration, (long) (end - (duration * 1_000_000)), end); // ms to ns
+    }
+
+    // GTNH: the tick's own bounds, not ones counted back from when this is called
+    @Override
+    public void onTick(double duration, long startNanos, long endNanos) {
         if (duration > this.tickLengthThreshold) {
-            long end = this.nanoTimeSource.getAsLong();
-            long start = (long) (end - (duration * 1_000_000)); // ms to ns
-            this.ticksOver.add(new ExceededTick(start, end));
+            this.ticksOver.add(new ExceededTick(startNanos, endNanos));
             this.tickCounter.getAndIncrement();
         }
     }
+
 
     public int exceedingTicksCount() {
         return this.tickCounter.get();

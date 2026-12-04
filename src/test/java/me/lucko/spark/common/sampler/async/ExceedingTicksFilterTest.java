@@ -41,7 +41,18 @@ public class ExceedingTicksFilterTest {
     }
 
     @Test
+    public void aLateCallbackKeepsTheTicksOwnBounds() { // GTNH: a tick from 100 to 250 ms, told at 300 ms
+        AtomicLong fakeNanos = new AtomicLong(300_000_000L);
+        ExceedingTicksFilter filter = new ExceedingTicksFilter(100, fakeNanos::get);
+        filter.onTick(150, 100_000_000L, 250_000_000L);
+        assertFalse(filter.duringExceedingTick(90_000_000L));
+        assertTrue(filter.duringExceedingTick(120_000_000L));
+        assertFalse(filter.duringExceedingTick(275_000_000L));
+    }
+
+    @Test
     public void testAggregateEmptyAfterTicks() {
+
         AtomicLong fakeNanos = new AtomicLong();
         ExceedingTicksFilter filter = new ExceedingTicksFilter(1, fakeNanos::get);
         tickWithDuration(filter, fakeNanos, 0);
